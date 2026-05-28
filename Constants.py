@@ -12,8 +12,8 @@ PREPROCESSING_RES_DIR.mkdir(parents=True, exist_ok=True)
 DATA_FILE: Final[Path] = DATA_DIR / "sx-stackoverflow-a2q.txt.gz"
 ANALYSIS_DIR: Final[Path] = RESULTS_DIR / "analysis"
 ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
-ANALYSIS_STATS_DIR: Final[Path] = ANALYSIS_DIR / "stats"
-ANALYSIS_STATS_DIR.mkdir(parents=True, exist_ok=True)
+ANALYSIS_FANO_FACTOR_DIR: Final[Path] = ANALYSIS_DIR / "fano_factor_analysis"
+ANALYSIS_FANO_FACTOR_DIR.mkdir(parents=True, exist_ok=True)
 
 MIN_ACTIVITY: Final[int] = 75
 MIN_ACTIVE_WINDOWS: Final[Optional[int]] = 10
@@ -24,6 +24,8 @@ ACTIVITY_MATRIX_FILE: Final[Path] = PREPROCESSING_RES_DIR / f"activity_matrix_{S
 ACTIVITY_STATS_FILE: Final[Path] = PREPROCESSING_RES_DIR / f"activity_stats_{SUFFIX}.csv"
 FILTERED_EDGES_FILE: Final[Path] = PREPROCESSING_RES_DIR / f"filtered_edges_{SUFFIX}.csv"
 STATIC_EDGES_FILE: Final[Path] = PREPROCESSING_RES_DIR / f"static_edges_{SUFFIX}.csv"
+USER_METADATA_FILE: Final[Path] = PREPROCESSING_RES_DIR / f'user_metadata_{SUFFIX}.csv'
+USER_DEGREE_FILE: Final[Path] = PREPROCESSING_RES_DIR / f'user_degrees_{SUFFIX}.csv'
 
 PROCESSED_FILES: Final[Sequence[Path]] = [
     ACTIVITY_LONG_FILE,
