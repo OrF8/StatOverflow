@@ -1,6 +1,8 @@
 from typing import Final, Tuple, Sequence, Optional, Dict, Any
 from pathlib import Path
 
+DEFAULT_SEED: Final[int] = 0
+
 DPI: Final[int] = 300
 FIG_SIZE: Final[Tuple[int, int]] = (8, 5)
 
@@ -81,17 +83,17 @@ THRESHOLDS: Final[Sequence[int]] = [25, 50, 75, 100, 150, 200]
 MIN_ACTIVE_WINDOW_VALUES: Final[Sequence[Optional[int]]] = [None, 5, 10, 20]
 
 PLOTS_MAIN_COLOR: Final[str] = '#f08423'
-PLOTS_SECOND_COLOR: Final[str] = '#f08521'
+PLOTS_SECOND_COLOR: Final[str] = 'red'
 
 EDGE_ARGS_DICT: Final[Dict[str, Any]] = {
     "alpha": 0.6,
-    "label": 'Edges',
+    "label": "Edges",
     "color": PLOTS_MAIN_COLOR
 }
 
 NON_EDGE_ARGS_DICT: Final[Dict[str, Any]] = {
-    "alpha": 0.8,
-    "label": 'Non-edges',
+    "alpha": 0.6,
+    "label": "Non-edges",
     "color": PLOTS_SECOND_COLOR
 }
 
