@@ -2,6 +2,8 @@ from typing import Final, Tuple, Sequence, Optional, Dict, Any
 from pathlib import Path
 
 DEFAULT_SEED: Final[int] = 0
+NULL_MODEL_REPLICATES: Final[int] = 30
+NULL_MODEL_SUBSET_FRACTION: Final[float] = 0.3
 
 DPI: Final[int] = 300
 FIG_SIZE: Final[Tuple[int, int]] = (8, 5)
@@ -77,7 +79,6 @@ EDGE_RETENTION_FRACTION_COL = "edge_retention_fraction"
 
 DAY_WINDOW: Final[str] = "D"
 WEEK_WINDOW: Final[str] = "W"
-HOUR_WINDOW: Final[str] = "H"
 
 THRESHOLDS: Final[Sequence[int]] = [25, 50, 75, 100, 150, 200]
 MIN_ACTIVE_WINDOW_VALUES: Final[Sequence[Optional[int]]] = [None, 5, 10, 20]
