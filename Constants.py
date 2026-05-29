@@ -4,6 +4,7 @@ from pathlib import Path
 DEFAULT_SEED: Final[int] = 0
 NULL_MODEL_REPLICATES: Final[int] = 30
 NULL_MODEL_SUBSET_FRACTION: Final[float] = 0.3
+NULL_MODEL_REWIRE_SWAP_FRACTION: Final[float] = 1.0
 
 DPI: Final[int] = 300
 FIG_SIZE: Final[Tuple[int, int]] = (8, 5)
