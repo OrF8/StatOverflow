@@ -21,11 +21,12 @@ ANALYSIS_FANO_FACTOR_DIR: Final[Path] = ANALYSIS_DIR / "fano_factor_analysis"
 ANALYSIS_FANO_FACTOR_DIR.mkdir(parents=True, exist_ok=True)
 ANALYSIS_LAGGED_COV_DIR: Final[Path] = ANALYSIS_DIR / "lagged_covariance_analysis"
 ANALYSIS_LAGGED_COV_DIR.mkdir(parents=True, exist_ok=True)
-ANALYSIS_NULL_MODEL_DIR: Final[Path] = ANALYSIS_DIR / "lagged_covariance_null_models"
+ANALYSIS_NULL_MODEL_DIR: Final[Path] = ANALYSIS_DIR / "lagged_covariance_null_models_analysis"
 ANALYSIS_NULL_MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
-# Subdirectories for specific null model comparisons. If not using a given null model,
-# the corresponding directory may remain empty. See `null_model_comparisons.ipynb` for usage.
+ANALYSIS_INVERSE_PROBLEM_DIR: Final[Path] = ANALYSIS_DIR / "inverse_problem_analysis"
+ANALYSIS_INVERSE_PROBLEM_DIR.mkdir(parents=True, exist_ok=True)
+
 ANALYSIS_ACTIVITY_MATCHED_DIR: Final[Path] = ANALYSIS_NULL_MODEL_DIR / "activity_matched_non_edges"
 ANALYSIS_ACTIVITY_MATCHED_DIR.mkdir(parents=True, exist_ok=True)
 ANALYSIS_REWIRED_DIR: Final[Path] = ANALYSIS_NULL_MODEL_DIR / "degree_preserving_rewired"
