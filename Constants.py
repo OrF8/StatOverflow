@@ -101,4 +101,6 @@ NON_EDGE_ARGS_DICT: Final[Dict[str, Any]] = {
 }
 
 EDGE_TITLE_PREFIX: Final[str] = 'Distribution of lagged covariances: edges vs non-edges'.title()
+EDGE_TITLE_PREFIX_CORR: Final[str] = 'Distribution of lagged correlations: edges vs non-edges'.title()
 NON_EDGE_TITLE_PREFIX: Final[str] = 'Lagged covariance distributions'.title()
+NON_EDGE_TITLE_PREFIX_CORR: Final[str] = 'Lagged correlation distributions'.title()
