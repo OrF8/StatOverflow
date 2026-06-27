@@ -99,7 +99,7 @@ class LaggedCovarianceTests(unittest.TestCase):
     def test_compute_lagged_covariances_preserves_order_direction_and_missing_users(self) -> None:
         activity = pd.DataFrame(
             [[1.0, 2.0, 4.0], [10.0, 20.0, 50.0], [5.0, 3.0, 8.0]],
-            index=[10, 20, 30],
+            index=[10, 20, 30],  # type: ignore
         )
         pairs = [(10, 20), (20, 10), (10, 99)]
 
@@ -114,7 +114,7 @@ class LaggedCovarianceTests(unittest.TestCase):
     def test_compute_lagged_correlations_preserves_order_direction_and_missing_users(self) -> None:
         activity = pd.DataFrame(
             [[1.0, 2.0, 4.0, 8.0], [0.0, 1.0, 4.0, 9.0], [9.0, 4.0, 1.0, 0.0]],
-            index=[10, 20, 30],
+            index=[10, 20, 30],  # type: ignore
         )
         pairs = [(10, 20), (20, 10), (10, 99)]
 
@@ -276,7 +276,7 @@ class LaggedCovarianceTests(unittest.TestCase):
         np.testing.assert_array_equal(finite_mask, original_mask)
 
     def test_covariance_pipeline_orchestration(self) -> None:
-        activity = pd.DataFrame([[1.0, 3.0, 5.0], [2.0, 4.0, 6.0], [3.0, 6.0, 9.0]], index=[1, 2, 3])
+        activity = pd.DataFrame([[1.0, 3.0, 5.0], [2.0, 4.0, 6.0], [3.0, 6.0, 9.0]], index=[1, 2, 3])  # type: ignore
         edge_covs = np.array([1.0, np.nan, 3.0])
         non_edge_covs = np.array([0.0, 2.0])
         edge_pairs = [(1, 2), (2, 3), (3, 1)]
@@ -432,7 +432,8 @@ class LaggedCovarianceTests(unittest.TestCase):
         for function_name in EXTRACTED_FUNCTIONS:
             self.assertEqual(module_definitions.count(function_name), 1)
 
-    def _write_synthetic_inputs(self, root: Path) -> tuple[Path, Path, Path]:
+    @staticmethod
+    def _write_synthetic_inputs(root: Path) -> tuple[Path, Path, Path]:
         activity = pd.DataFrame(
             [
                 [1, 3, 2, 5, 4],
@@ -441,8 +442,8 @@ class LaggedCovarianceTests(unittest.TestCase):
                 [5, 3, 6, 2, 7],
                 [3, 5, 2, 6, 4],
             ],
-            index=[1, 2, 3, 4, 5],
-            columns=["t0", "t1", "t2", "t3", "t4"],
+            index=[1, 2, 3, 4, 5],  # type: ignore
+            columns=["t0", "t1", "t2", "t3", "t4"],  # type: ignore
         )
         edges = pd.DataFrame(
             {
