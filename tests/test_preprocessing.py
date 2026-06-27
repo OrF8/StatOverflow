@@ -62,13 +62,14 @@ class PreprocessingTests(unittest.TestCase):
 
         daily = pp.add_time_window_column(edges, DAY_WINDOW)
         weekly = pp.add_time_window_column(edges, WEEK_WINDOW)
-        explicit = pp.add_time_window_column(edges, DAY_WINDOW, start_time=pd.Timestamp("2019-12-31"))
+        explicit = pp.add_time_window_column(edges, DAY_WINDOW, start_time=pd.Timestamp("2019-12-31"))  # type: ignore
 
         self.assertNotIn(TIME_WINDOW_COL, edges.columns)
         self.assertEqual(list(daily[TIME_WINDOW_COL]), [0, 1, 7])
         self.assertEqual(list(weekly[TIME_WINDOW_COL]), [0, 0, 1])
         self.assertEqual(list(explicit[TIME_WINDOW_COL]), [1, 2, 8])
 
+    @staticmethod
     def test_compute_user_total_activity_exact_output(self) -> None:
         edges = pd.DataFrame({SOURCE_COL: [2, 1, 2, 3, 1, 2]})
 
@@ -77,6 +78,7 @@ class PreprocessingTests(unittest.TestCase):
         expected = pd.DataFrame({USER_COL: [1, 2, 3], TOTAL_ACTIVITY_COL: [2, 3, 1]})
         pd.testing.assert_frame_equal(result, expected)
 
+    @staticmethod
     def test_build_user_metadata_counts_total_and_active_windows(self) -> None:
         edges = pd.DataFrame({
             SOURCE_COL: [2, 1, 2, 3, 1, 2],
@@ -106,6 +108,7 @@ class PreprocessingTests(unittest.TestCase):
         self.assertEqual(list(with_windows), [1, 2])
         self.assertEqual(list(pp.get_active_users(edges, min_total_activity=3, min_active_windows=2)), [2])
 
+    @staticmethod
     def test_filter_edges_to_active_sources_uses_only_sources_without_mutating(self) -> None:
         edges = pd.DataFrame({
             SOURCE_COL: [1, 2, 3],
@@ -119,6 +122,7 @@ class PreprocessingTests(unittest.TestCase):
         pd.testing.assert_frame_equal(edges, original)
         pd.testing.assert_frame_equal(result.reset_index(drop=True), edges.iloc[[0]].reset_index(drop=True))
 
+    @staticmethod
     def test_aggregate_activity_long_counts_user_windows(self) -> None:
         edges = pd.DataFrame({
             SOURCE_COL: [2, 1, 2, 1, 1],
@@ -157,7 +161,7 @@ class PreprocessingTests(unittest.TestCase):
         matrix = pd.DataFrame(
             [[1, 2, 3], [0, 0, 0], [0, 3, 0]],
             index=pd.Index([1, 2, 3], name=USER_COL),
-            columns=[0, 1, 2],
+            columns=[0, 1, 2],  # type: ignore
         )
 
         result = pp.compute_activity_statistics(matrix)
@@ -179,6 +183,7 @@ class PreprocessingTests(unittest.TestCase):
         self.assertTrue(math.isnan(result.iloc[1][FANO_FACTOR_COL]))
         self.assertAlmostEqual(result.iloc[2][FANO_FACTOR_COL], 2.0)
 
+    @staticmethod
     def test_build_static_interaction_graph_edges_deduplicates_directed_edges(self) -> None:
         edges = pd.DataFrame({
             SOURCE_COL: [1, 1, 2, 2],
@@ -228,6 +233,7 @@ class PreprocessingTests(unittest.TestCase):
                 pd.DataFrame({"id": ["a", "b"], "value": [10, 20]}),
             )
 
+    @staticmethod
     def test_run_pipeline_time_window_dispatches_configured_thresholds_and_paths(self) -> None:
         with patch.object(pp, "run_preprocessing_pipeline") as run_pipeline:
             pp.run_pipeline_time_window(WEEK_WINDOW)
