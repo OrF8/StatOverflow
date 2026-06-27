@@ -139,7 +139,8 @@ class FanoAnalysisTests(unittest.TestCase):
 
         pd.testing.assert_frame_equal(activity_stats, original)
 
-    def test_plot_stats_window_dispatches_weekly_csv_and_output_dir(self) -> None:
+    @staticmethod
+    def test_plot_stats_window_dispatches_weekly_csv_and_output_dir() -> None:
         loaded = pd.DataFrame({FANO_FACTOR_COL: [1.0]})
 
         with (
@@ -155,7 +156,8 @@ class FanoAnalysisTests(unittest.TestCase):
             window_string=WEEK_WINDOW,
         )
 
-    def test_plot_stats_window_dispatches_daily_csv_and_output_dir(self) -> None:
+    @staticmethod
+    def test_plot_stats_window_dispatches_daily_csv_and_output_dir() -> None:
         loaded = pd.DataFrame({FANO_FACTOR_COL: [1.0]})
 
         with (

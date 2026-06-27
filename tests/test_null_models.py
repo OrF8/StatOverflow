@@ -129,7 +129,7 @@ class NullModelTests(unittest.TestCase):
         pd.testing.assert_series_equal(user_means, original_means)
 
     def test_shuffle_activity_matrix_preserves_shape_labels_rows_and_seed(self) -> None:
-        activity = pd.DataFrame([[1, 2, 3, 4], [10, 20, 30, 40], [5, 6, 7, 8]], index=[101, 102, 103])
+        activity = pd.DataFrame([[1, 2, 3, 4], [10, 20, 30, 40], [5, 6, 7, 8]], index=[101, 102, 103])  # type: ignore
         original = activity.copy(deep=True)
 
         random.seed(nm.SEED)
@@ -405,8 +405,8 @@ class NullModelTests(unittest.TestCase):
                 [8, 13, 21, 34, 55, 89],
                 [13, 21, 34, 55, 89, 144],
             ],
-            index=[1, 2, 3, 4, 5, 6],
-            columns=[f"t{i}" for i in range(6)],
+            index=[1, 2, 3, 4, 5, 6],  # type: ignore
+            columns=[f"t{i}" for i in range(6)],  # type: ignore
         )
         edges = pd.DataFrame({"src": [1, 2, 3, 4, 5, 6, 99], "dst": [2, 3, 4, 5, 6, 1, 1]})
         activity_file = root / "activity.csv"
