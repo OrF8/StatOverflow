@@ -34,6 +34,14 @@ EXPECTED_DEV_DEPENDENCIES = {
     "ipywidgets",
     "tomli",
 }
+EXPECTED_PACKAGES = {
+    "statoverflow",
+    "statoverflow.analysis",
+}
+EXPECTED_PACKAGE_LIST = [
+    "statoverflow",
+    "statoverflow.analysis",
+]
 LOCAL_IMPORT_ROOTS = {
     "statoverflow",
 }
@@ -182,12 +190,42 @@ class PyprojectMetadataTests(unittest.TestCase):
         }
         self.assertEqual(imported_distribution_names, dependency_names)
 
-    def test_transitional_metadata_only_packaging(self):
-        setuptools_config = load_pyproject()["tool"]["setuptools"]
+    def test_explicit_setuptools_package_configuration(self):
+        tool_config = load_pyproject()["tool"]
+        setuptools_config = tool_config["setuptools"]
+        declared_packages = setuptools_config["packages"]
 
-        self.assertEqual(setuptools_config["packages"], [])
+        self.assertNotIn("packages.find", tool_config)
+        self.assertEqual(declared_packages, EXPECTED_PACKAGE_LIST)
+        self.assertEqual(set(declared_packages), EXPECTED_PACKAGES)
+        self.assertEqual(
+            len(declared_packages),
+            len(set(declared_packages)),
+            "Setuptools package declarations must not contain duplicates.",
+        )
+        self.assertFalse(
+            {"tests", "data", "results"} & set(declared_packages),
+            "Only source packages should be declared for installation.",
+        )
+        self.assertNotIsInstance(
+            declared_packages,
+            dict,
+            "Automatic setuptools package discovery must not be configured.",
+        )
+        self.assertNotIn("find", setuptools_config)
         self.assertEqual(setuptools_config["py-modules"], [])
         self.assertIs(setuptools_config["include-package-data"], False)
+
+        for package_name in declared_packages:
+            package_dir = REPO_ROOT.joinpath(*package_name.split("."))
+            self.assertTrue(
+                package_dir.is_dir(),
+                f"Declared package directory does not exist: {package_dir}",
+            )
+            self.assertTrue(
+                (package_dir / "__init__.py").is_file(),
+                f"Declared package is missing __init__.py: {package_name}",
+            )
 
     def test_existing_freeze_remains_present(self):
         requirements_path = REPO_ROOT / "requirements.txt"
