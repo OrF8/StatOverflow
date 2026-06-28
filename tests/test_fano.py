@@ -173,6 +173,56 @@ class FanoAnalysisTests(unittest.TestCase):
             window_string=DAY_WINDOW,
         )
 
+    @staticmethod
+    def test_plot_stats_window_dispatches_unsupported_to_weekly_csv_and_original_output_dir() -> None:
+        loaded = pd.DataFrame({FANO_FACTOR_COL: [1.0]})
+
+        with (
+            patch.object(fano.pd, "read_csv", return_value=loaded) as read_csv,
+            patch.object(fano, "plot_fano_statistics") as plot_fano_statistics,
+        ):
+            fano.plot_stats_window("Z")
+
+        read_csv.assert_called_once_with(W_ACTIVITY_STATS_FILE)
+        plot_fano_statistics.assert_called_once_with(
+            loaded,
+            ANALYSIS_FANO_FACTOR_DIR / "Z",
+            window_string="Z",
+        )
+
+    @staticmethod
+    def test_plot_stats_window_delegates_to_daily_exact_selector() -> None:
+        loaded = pd.DataFrame({FANO_FACTOR_COL: [1.0]})
+        selected = Path("selected.csv")
+
+        with (
+            patch.object(fano, "select_daily_exact_else_weekly", return_value=selected) as selector,
+            patch.object(fano.pd, "read_csv", return_value=loaded) as read_csv,
+            patch.object(fano, "plot_fano_statistics") as plot_fano_statistics,
+        ):
+            fano.plot_stats_window("Z")
+
+        selector.assert_called_once_with("Z", D_ACTIVITY_STATS_FILE, W_ACTIVITY_STATS_FILE)
+        read_csv.assert_called_once_with(selected)
+        plot_fano_statistics.assert_called_once_with(
+            loaded,
+            ANALYSIS_FANO_FACTOR_DIR / "Z",
+            window_string="Z",
+        )
+
+    def test_plot_stats_window_has_no_local_window_dispatch_branch(self) -> None:
+        module_tree = ast.parse(Path("statoverflow/analysis/fano.py").read_text(encoding="utf-8"))
+        functions = {node.name: node for node in module_tree.body if isinstance(node, ast.FunctionDef)}
+        dispatch_ifs = [
+            node
+            for node in ast.walk(functions["plot_stats_window"])
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name)
+            and node.test.left.id == "window"
+        ]
+        self.assertEqual([], dispatch_ifs)
+
     def test_notebook_no_longer_defines_extracted_state_or_functions(self) -> None:
         notebook = json.loads(Path("fano_factor_analysis.ipynb").read_text(encoding="utf-8"))
         forbidden_functions = {"sturges_bins", "plot_histogram", "plot_fano_statistics", "plot_stats_window"}

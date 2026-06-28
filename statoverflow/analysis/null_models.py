@@ -34,6 +34,11 @@ from statoverflow.config import (
     W_ACTIVITY_MATRIX_FILE,
     W_STATIC_EDGES_FILE,
 )
+from statoverflow.analysis.common import (
+    filter_directed_edges_to_activity_users,
+    load_directed_activity_inputs,
+    select_daily_exact_else_weekly,
+)
 from statoverflow.analysis.lagged_covariance import compute_lagged_covariances
 
 SEED: int = DEFAULT_SEED
@@ -68,20 +73,22 @@ def _load_validated_null_model_inputs(
     if not 0 < subset_fraction <= 1:
         raise ValueError("subset_fraction must be greater than 0 and at most 1")
 
-    activity_matrix = pd.read_csv(activity_matrix_file, index_col=0)
-    activity_matrix.index = activity_matrix.index.astype(int)
-    static_edges = pd.read_csv(static_edges_file)
+    activity_matrix, static_edges = load_directed_activity_inputs(
+        activity_matrix_file,
+        static_edges_file,
+    )
 
     if activity_matrix.shape[0] < 2:
         raise ValueError("null-model analysis requires at least two users")
     if activity_matrix.shape[1] < 2:
         raise ValueError("null-model analysis requires at least two time windows")
 
-    valid_users = set(activity_matrix.index)
-    filtered_edges = static_edges[
-        static_edges[source_col].isin(valid_users) & static_edges[dest_col].isin(valid_users)
-    ].copy()
-    edge_pairs = list(zip(filtered_edges[source_col].astype(int), filtered_edges[dest_col].astype(int)))
+    filtered_edges, edge_pairs = filter_directed_edges_to_activity_users(
+        activity_matrix,
+        static_edges,
+        source_col,
+        dest_col,
+    )
     if not edge_pairs:
         raise ValueError("no observed edges remain after filtering to activity-matrix users")
 
@@ -718,11 +725,10 @@ def run_null_models_pipeline_time_window(window: str, seed: int = SEED) -> None:
     :return: ``None``. Writes outputs through
         :func:`run_null_models_analysis_pipeline`.
     """
-    if window == DAY_WINDOW:
-        activity_matrix_file = D_ACTIVITY_MATRIX_FILE
-        static_edges_file = D_STATIC_EDGES_FILE
-    else:  # window == WEEK_WINDOW
-        activity_matrix_file = W_ACTIVITY_MATRIX_FILE
-        static_edges_file = W_STATIC_EDGES_FILE
+    activity_matrix_file, static_edges_file = select_daily_exact_else_weekly(
+        window,
+        (D_ACTIVITY_MATRIX_FILE, D_STATIC_EDGES_FILE),
+        (W_ACTIVITY_MATRIX_FILE, W_STATIC_EDGES_FILE),
+    )
 
     run_null_models_analysis_pipeline(window.lower(), activity_matrix_file, static_edges_file, SOURCE_COL, DEST_COL, seed=seed)

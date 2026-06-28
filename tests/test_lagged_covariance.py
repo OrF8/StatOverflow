@@ -497,8 +497,10 @@ class LaggedCovarianceTests(unittest.TestCase):
             rng = random.Random(DEFAULT_SEED)
             self.assertEqual(lagged.run_pipeline_time_window(WEEK_WINDOW, is_corr=False, rng=rng), {"kind": "cov"})
             self.assertEqual(lagged.run_pipeline_time_window(DAY_WINDOW, is_corr=False, rng=rng), {"kind": "cov"})
+            self.assertEqual(lagged.run_pipeline_time_window("Z", is_corr=False, rng=rng), {"kind": "cov"})
             self.assertEqual(lagged.run_pipeline_time_window(WEEK_WINDOW, is_corr=True, rng=rng), {"kind": "corr"})
             self.assertEqual(lagged.run_pipeline_time_window(DAY_WINDOW, is_corr=True, rng=rng), {"kind": "corr"})
+            self.assertEqual(lagged.run_pipeline_time_window("Z", is_corr=True, rng=rng), {"kind": "corr"})
 
         self.assertEqual(cov.call_args_list[0].kwargs, {
             "analysis_root": ANALYSIS_LAGGED_COV_DIR / WEEK_WINDOW,
@@ -512,6 +514,13 @@ class LaggedCovarianceTests(unittest.TestCase):
             "activity_matrix_file": D_ACTIVITY_MATRIX_FILE,
             "static_edges_file": D_STATIC_EDGES_FILE,
             "window_string": DAY_WINDOW.lower(),
+            "rng": rng,
+        })
+        self.assertEqual(cov.call_args_list[2].kwargs, {
+            "analysis_root": ANALYSIS_LAGGED_COV_DIR / "Z",
+            "activity_matrix_file": W_ACTIVITY_MATRIX_FILE,
+            "static_edges_file": W_STATIC_EDGES_FILE,
+            "window_string": "z",
             "rng": rng,
         })
         self.assertEqual(corr.call_args_list[0].kwargs, {
@@ -528,6 +537,139 @@ class LaggedCovarianceTests(unittest.TestCase):
             "window_string": DAY_WINDOW.lower(),
             "rng": rng,
         })
+        self.assertEqual(corr.call_args_list[2].kwargs, {
+            "analysis_root": ANALYSIS_LAGGED_COV_DIR / "Z",
+            "activity_matrix_file": W_ACTIVITY_MATRIX_FILE,
+            "static_edges_file": W_STATIC_EDGES_FILE,
+            "window_string": "z",
+            "rng": rng,
+        })
+
+    def test_window_dispatch_delegates_to_daily_exact_selector(self) -> None:
+        selected = (Path("activity.csv"), Path("edges.csv"))
+        with (
+            patch.object(lagged, "select_daily_exact_else_weekly", return_value=selected) as selector,
+            patch.object(lagged, "run_analysis_pipeline", return_value={}) as cov,
+        ):
+            rng = random.Random(DEFAULT_SEED)
+            lagged.run_pipeline_time_window("Z", rng=rng)
+
+        selector.assert_called_once_with(
+            "Z",
+            (D_ACTIVITY_MATRIX_FILE, D_STATIC_EDGES_FILE),
+            (W_ACTIVITY_MATRIX_FILE, W_STATIC_EDGES_FILE),
+        )
+        self.assertEqual(cov.call_args.kwargs["activity_matrix_file"], selected[0])
+        self.assertEqual(cov.call_args.kwargs["static_edges_file"], selected[1])
+        self.assertIs(cov.call_args.kwargs["rng"], rng)
+
+    def test_file_analyses_delegate_to_directed_loading_and_filtering_helpers(self) -> None:
+        filtered = pd.DataFrame({SOURCE_COL: [1], DEST_COL: [2]})
+        rng = random.Random(DEFAULT_SEED)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            activity = pd.DataFrame([[1, 2], [3, 4]], index=[1, 2])
+            static_edges = pd.DataFrame({SOURCE_COL: [1], DEST_COL: [2]})
+            with (
+                patch.object(lagged, "load_directed_activity_inputs", return_value=(activity, static_edges)) as loader,
+                patch.object(lagged, "filter_directed_edges_to_activity_users", return_value=(filtered, [(1, 2)])) as edge_filter,
+                patch.object(lagged, "compute_lagged_covariances", side_effect=[np.array([1.0]), np.array([0.0])]),
+                patch.object(lagged, "sample_non_edge_pairs", return_value=[(2, 1)]),
+            ):
+                edge_covs, non_edge_covs, edge_pairs, loaded_activity = lagged.run_lagged_covariance_analysis(
+                    root / "cov",
+                    Path("activity.csv"),
+                    Path("edges.csv"),
+                    SOURCE_COL,
+                    DEST_COL,
+                    rng=rng,
+                )
+
+            loader.assert_called_once_with(Path("activity.csv"), Path("edges.csv"))
+            edge_filter.assert_called_once_with(activity, static_edges, SOURCE_COL, DEST_COL)
+            self.assertEqual(edge_pairs, [(1, 2)])
+            self.assertIs(loaded_activity, activity)
+            np.testing.assert_array_equal(edge_covs, np.array([1.0]))
+            np.testing.assert_array_equal(non_edge_covs, np.array([0.0]))
+
+            activity_corr = pd.DataFrame([[1, 2, 3], [3, 4, 5]], index=[1, 2])
+            with (
+                patch.object(lagged, "load_directed_activity_inputs", return_value=(activity_corr, static_edges)) as loader,
+                patch.object(lagged, "filter_directed_edges_to_activity_users", return_value=(filtered, [(1, 2)])) as edge_filter,
+                patch.object(lagged, "compute_lagged_correlations", side_effect=[np.array([1.0]), np.array([0.0])]),
+                patch.object(lagged, "sample_non_edge_pairs", return_value=[(2, 1)]),
+            ):
+                edge_corrs, non_edge_corrs, edge_pairs, loaded_activity = lagged.run_lagged_correlation_analysis(
+                    root / "corr",
+                    Path("activity.csv"),
+                    Path("edges.csv"),
+                    SOURCE_COL,
+                    DEST_COL,
+                    rng=rng,
+                )
+
+            loader.assert_called_once_with(Path("activity.csv"), Path("edges.csv"))
+            edge_filter.assert_called_once_with(activity_corr, static_edges, SOURCE_COL, DEST_COL)
+            self.assertEqual(edge_pairs, [(1, 2)])
+            self.assertIs(loaded_activity, activity_corr)
+            np.testing.assert_array_equal(edge_corrs, np.array([1.0]))
+            np.testing.assert_array_equal(non_edge_corrs, np.array([0.0]))
+
+    def test_validation_order_rejects_activity_shape_before_edge_column_filtering(self) -> None:
+        static_edges = pd.DataFrame({"not_src": [1], "not_dst": [2]})
+        cases = [
+            (
+                lagged.run_lagged_covariance_analysis,
+                pd.DataFrame([[1, 2]], index=[1]),
+                "at least two users",
+            ),
+            (
+                lagged.run_lagged_covariance_analysis,
+                pd.DataFrame([[1], [2]], index=[1, 2]),
+                "at least two time windows",
+            ),
+            (
+                lagged.run_lagged_correlation_analysis,
+                pd.DataFrame([[1, 2], [2, 3]], index=[1, 2]),
+                "at least three time windows",
+            ),
+        ]
+
+        for runner, activity, message in cases:
+            with (
+                patch.object(lagged, "load_directed_activity_inputs", return_value=(activity, static_edges)),
+                patch.object(lagged, "filter_directed_edges_to_activity_users") as edge_filter,
+            ):
+                with self.assertRaisesRegex(ValueError, message):
+                    runner(Path("out"), Path("activity.csv"), Path("edges.csv"), SOURCE_COL, DEST_COL)
+            edge_filter.assert_not_called()
+
+    def test_removed_loading_filtering_and_window_branch_patterns_stay_out_of_lagged_functions(self) -> None:
+        module_tree = ast.parse(Path("statoverflow/analysis/lagged_covariance.py").read_text(encoding="utf-8"))
+        functions = {node.name: node for node in module_tree.body if isinstance(node, ast.FunctionDef)}
+
+        for name in ["run_lagged_covariance_analysis", "run_lagged_correlation_analysis"]:
+            calls = [
+                node
+                for node in ast.walk(functions[name])
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "read_csv"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "pd"
+            ]
+            self.assertEqual([], calls)
+
+        dispatch_ifs = [
+            node
+            for node in ast.walk(functions["run_pipeline_time_window"])
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name)
+            and node.test.left.id == "window"
+        ]
+        self.assertEqual([], dispatch_ifs)
 
     def test_rerun_plots_forwards_expected_values(self) -> None:
         edge_vals = np.array([1.0, 2.0])
