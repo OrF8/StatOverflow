@@ -61,7 +61,6 @@ IMPORT_ROOT_TO_DISTRIBUTION = {
     "IPython": "ipython",
 }
 DEFERRED_PROJECT_FIELDS = {
-    "readme",
     "license",
     "maintainers",
     "scripts",
@@ -135,6 +134,8 @@ class PyprojectMetadataTests(unittest.TestCase):
 
         self.assertEqual(project["name"], "statoverflow")
         self.assertEqual(project["version"], "0.1.0")
+        self.assertEqual(project["readme"], "README.md")
+        self.assertTrue((REPO_ROOT / project["readme"]).is_file())
         self.assertEqual(project["requires-python"], ">=3.9")
         self.assertEqual(project["authors"], EXPECTED_AUTHORS)
         self.assertIn("Private :: Do Not Upload", project["classifiers"])

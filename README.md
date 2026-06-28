@@ -6,22 +6,26 @@
 
 # 📊 StatOverflow
 
-**StatOverflow** studies whether natural fluctuations in Stack Overflow user activity retain information about the platform's underlying interaction network. Stack Overflow users form a directed temporal network: one user answers a question asked by another user, and the timestamped interaction becomes part of that user's activity history.
+**StatOverflow** studies whether natural fluctuations in Stack Overflow user activity retain information about the platform's underlying interaction network. The name combines **Stack Overflow** with **statistical fluctuations**, which is exactly the tension the project explores: ordinary activity traces may carry structural information.
+
+The motivating idea comes from Hilfinger, Norman, and Paulsson's work on complex, stochastic, sparsely characterized systems. Their key lesson is not that fluctuations are harmless noise, but that covariance and related fluctuation statistics can constrain plausible explanations, sometimes rejecting broad model classes without reconstructing every mechanistic detail. StatOverflow borrows this general philosophy and applies it to a social interaction network; it does **not** reproduce the biological method directly.
 
 The project asks a deliberately tricky question: if we observe only how users' answering activity rises and falls over time, can those fluctuations tell us anything about who interacts with whom? The analysis tests both a **forward problem**, where the network is known and fluctuation statistics are compared across edges and non-edges, and an **inverse problem**, where fluctuation-derived scores are used to rank candidate network connections.
 
 > Can we recover who interacts with whom by observing only how their activity fluctuates over time?
+>
+> **Can temporal fluctuations in user activity be used to reveal the interaction structure of a social network?**
 
 This project was developed by [Or Forshmit](https://github.com/OrF8) and [Noam Kimhi](https://github.com/noam-kimhi) for **67562 – Dynamics, Networks and Computation** at [The Hebrew University of Jerusalem](https://en.huji.ac.il/).
 
 <p align="center">
-  <img alt="Python >= 3.9" src="https://img.shields.io/badge/Python-%E2%89%A53.9-3776AB?style=flat-square&logo=python&logoColor=white">
-  <img alt="NumPy >= 2.0.2" src="https://img.shields.io/badge/NumPy-%E2%89%A52.0.2-013243?style=flat-square&logo=numpy&logoColor=white">
-  <img alt="pandas >= 2.3.3" src="https://img.shields.io/badge/pandas-%E2%89%A52.3.3-150458?style=flat-square&logo=pandas&logoColor=white">
-  <img alt="NetworkX >= 3.2.1" src="https://img.shields.io/badge/NetworkX-%E2%89%A53.2.1-0A66C2?style=flat-square">
-  <img alt="Matplotlib >= 3.9.4" src="https://img.shields.io/badge/Matplotlib-%E2%89%A53.9.4-11557C?style=flat-square">
-  <img alt="IPython >= 8.18.1" src="https://img.shields.io/badge/IPython%20%2F%20Jupyter-%E2%89%A58.18.1-F37626?style=flat-square&logo=jupyter&logoColor=white">
-  <img alt="Git LFS" src="https://img.shields.io/badge/Git%20LFS-tracked%20artifacts-F64935?style=flat-square&logo=gitlfs&logoColor=white">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="NumPy 2.0.2+" src="https://img.shields.io/badge/NumPy-2.0.2%2B-013243?style=flat-square&logo=numpy&logoColor=white">
+  <img alt="pandas 2.3.3+" src="https://img.shields.io/badge/pandas-2.3.3%2B-150458?style=flat-square&logo=pandas&logoColor=white">
+  <img alt="NetworkX 3.2.1+" src="https://img.shields.io/badge/NetworkX-3.2.1%2B-0A66C2?style=flat-square">
+  <img alt="Matplotlib 3.9.4+" src="https://img.shields.io/badge/Matplotlib-3.9.4%2B-11557C?style=flat-square">
+  <img alt="IPython 8.18.1+" src="https://img.shields.io/badge/IPython-8.18.1%2B-F37626?style=flat-square&logo=jupyter&logoColor=white">
+  <img alt="Git LFS" src="https://img.shields.io/badge/Git_LFS-tracked-F64935?style=flat-square&logo=git&logoColor=white">
 </p>
 
 ---
@@ -37,6 +41,7 @@ This project was developed by [Or Forshmit](https://github.com/OrF8) and [Noam K
 - [▶️ Running the Analyses](#running-the-analyses)
 - [📊 Results](#results)
 - [⚠️ Interpretation and Limitations](#interpretation-and-limitations)
+- [🔭 Future Directions](#future-directions)
 - [🔁 Reproducibility](#reproducibility)
 - [🧪 Testing](#testing)
 - [🛠️ Technologies](#technologies)
@@ -50,9 +55,9 @@ This project was developed by [Or Forshmit](https://github.com/OrF8) and [Noam K
 
 ## 🔎 Overview
 
-A **node** represents a Stack Overflow user. A **temporal interaction** is one timestamped answer-to-question event from `data/sx-stackoverflow-a2q.txt.gz`: `src` is the user who wrote an answer, `dst` is the owner of the question being answered, and `timestamp` is a Unix timestamp in seconds. The interaction direction is therefore **answerer → question owner**.
+A **node** represents a Stack Overflow user. A raw record is a triple `(u, v, t)` from `data/sx-stackoverflow-a2q.txt.gz`: `u` answered, `v` asked the question, and `t` is the Unix timestamp in seconds. In the repository this is stored as `src`, `dst`, and `timestamp`, so the interaction direction is **answerer → question owner**.
 
-User **activity** is defined as the number of outgoing answer events written by a source user in a time window. The preprocessing code converts timestamps to datetimes, assigns each event to either a daily (`D`) or weekly (`W`) window, filters to sufficiently active source users, and builds user-by-time activity matrices. Missing user-window counts are filled with zero, so each retained user has a complete daily or weekly time series.
+User **activity** is defined as the number of outgoing answer events written by a source user in a time window. The preprocessing code converts timestamps to datetimes, assigns each event to either a daily (`D`) or weekly (`W`) window, filters to sufficiently active source users, and builds user-by-time activity matrices. The notation `X_u(w)` means the number of answers written by user `u` during window `w`; missing user-window counts are filled with zero, so each retained user has a complete daily or weekly time series.
 
 The **static network** is the unique directed edge list obtained after filtering temporal interactions to active source users. It records whether an answerer ever interacted with a question owner during the observed period, while discarding the original timestamps and repeated events.
 
@@ -66,6 +71,13 @@ The project keeps these objects conceptually separate:
 - **Lagged statistics:** comparisons between a source user's activity at time `t` and a destination user's activity at time `t + 1`.
 
 The scientific hook is that fluctuations can be informative. If connected users are not random with respect to activity timing, activity magnitude, or burstiness, then network structure may leave a measurable footprint in the time series.
+
+At a high level, the project follows four stages:
+
+1. **Data processing:** convert timestamped triples into active-user activity matrices and a static interaction graph.
+2. **Fixed activity-rate model:** test whether a simple constant-rate Poisson view can explain user activity fluctuations.
+3. **Neighbor-driven model:** compare lagged co-fluctuation for connected and non-connected pairs, then challenge the signal with null models.
+4. **Inverse problem:** rank candidate pairs from fluctuation-derived scores and ask how much of the known network can be recovered.
 
 ---
 
@@ -100,12 +112,12 @@ The input dataset is the SNAP Stack Overflow temporal network, stored at:
 data/sx-stackoverflow-a2q.txt.gz
 ```
 
-The loader reads a whitespace-separated gzip file with three columns:
+The loader reads a whitespace-separated gzip file with three columns. Conceptually each row is `(u, v, t)`: the answerer `u`, the asker `v`, and the Unix timestamp `t`.
 
 | Column | Meaning in this project | Verified source |
 |---|---|---|
-| `src` | Answer-writing user | `statoverflow/config.py`, `statoverflow/preprocessing.py` |
-| `dst` | Question-owning user | `statoverflow/config.py`, `statoverflow/preprocessing.py` |
+| `src` | Answer-writing user `u` | `statoverflow/config.py`, `statoverflow/preprocessing.py` |
+| `dst` | Question-owning user `v` | `statoverflow/config.py`, `statoverflow/preprocessing.py` |
 | `timestamp` | Unix timestamp in seconds | `statoverflow/preprocessing.py` |
 
 Dataset source: [SNAP Stack Overflow temporal network](https://snap.stanford.edu/data/sx-stackoverflow.html).
@@ -122,6 +134,8 @@ The repository keeps the compressed raw edge list under Git LFS. Derived `data/`
 
 Daily preprocessing is also tracked, using ≥ 50 answers and ≥ 10 active days.
 
+The presentation focuses on weekly windows for clarity, and the tracked daily summaries show the same qualitative overdispersion and edge/non-edge lagged-covariance pattern.
+
 ---
 
 <a id="methodology"></a>
@@ -132,22 +146,22 @@ Daily preprocessing is also tracked, using ≥ 50 answers and ≥ 10 active days
 Temporal Stack Overflow interactions
         |
         v
-Daily and weekly activity aggregation
+1. Data processing: daily and weekly activity aggregation
         |
         v
 Active-user filtering and static network construction
         |
         v
-Fano-factor analysis
+2. Fixed activity-rate model: Fano-factor analysis
         |
         v
-Edge versus non-edge lagged covariance/correlation
+3. Neighbor-driven model: edge versus non-edge lagged covariance/correlation
         |
         v
 Structured null-model comparisons
         |
         v
-Inverse network reconstruction
+4. Inverse network reconstruction
         |
         v
 Precision@K and lift evaluation
@@ -166,13 +180,15 @@ The preprocessing pipeline writes filtered temporal edges, long-format activity,
 
 ### 2. Fano-Factor Analysis
 
+This stage asks whether a user's activity can be explained by a simple fixed-rate process. If a user wrote answers with a constant Poisson rate across windows, the activity variance would be approximately equal to the mean. The Fano factor tests that variance-mean relation:
+
 For each retained user:
 
 ```text
 Fano factor = variance / mean
 ```
 
-The variance is computed as population variance (`ddof=0`) over the user's activity time series. A Fano factor below 1 indicates sub-Poisson variability, near 1 is approximately Poisson-like, and above 1 is overdispersed or bursty. This is a descriptive statistic; it does not prove a particular generative model.
+The variance is computed as population variance (`ddof=0`) over the user's activity time series. A Fano factor below 1 indicates sub-Poisson variability, near 1 is approximately Poisson-like, and above 1 is overdispersed or bursty. Values substantially above 1 reject the simple fixed-rate Poisson model for those users, without ruling out every possible fixed-rate explanation.
 
 ### 3. Lagged Covariance and Correlation
 
@@ -186,6 +202,8 @@ The code computes the population mean of the centered product over aligned windo
 
 Observed directed edges are compared with an equal number of sampled directed non-edges among users in the activity matrix. Covariance and correlation provide complementary views: covariance retains activity scale and burst magnitude, while correlation normalizes each pair's lagged co-fluctuation.
 
+The static directed graph contains an edge `u → v` if `u` answered a question asked by `v` at least once. Under an independence baseline, lagged covariance between relevant activity fluctuations would be centered around zero. Observed edge pairs show a broader and more positive distribution than sampled non-edge pairs, but that raw difference is not enough on its own: connected users may simply be more active overall, so structured null models are needed.
+
 ### 4. Null Models
 
 The null-model analysis uses 30 replicates and a 30% edge subset per replicate.
@@ -196,11 +214,13 @@ The null-model analysis uses 30 replicates and a 30% edge subset per replicate.
 | Degree-preserving rewired networks | Directed edge endpoints via NetworkX edge swaps | Approximate in/out degree structure | Edge signal is only hub or degree structure |
 | Time-shuffled activity | Each user's activity values are shuffled across time | User activity distribution, labels, and static edges | Edge signal is only marginal burstiness, not temporal alignment |
 
-These null models strengthen the association analysis, but they do not establish causality.
+The activity-matched null model receives special emphasis in the project story: each replicate samples 30% of observed edges, matches each sampled connected pair to a non-connected pair with similar source and destination mean activity, and repeats the comparison 30 times. The implementation uses 10 mean-activity quantile bins, with a random non-edge fallback when a bin match is unavailable.
+
+Together, these null models reduce specific confounds. They suggest that activity level alone, approximate degree structure, and marginal burstiness without temporal alignment do not fully explain the observed edge signal. They do not prove that interactions cause the covariance.
 
 ### 5. Inverse Problem
 
-The inverse analysis first centers each user's activity and regresses out the global activity fluctuation. It then computes a directed score matrix:
+The inverse analysis asks whether the fluctuation signal can be turned around into a ranked prediction problem. It first centers each user's activity and regresses out the global activity fluctuation. It then computes a directed score matrix:
 
 ```text
 S[i, j] = Cov(Y_i[t + 1], Y_j[t])
@@ -218,6 +238,8 @@ Top-ranked candidate pairs are compared with the undirected true-edge set. Evalu
 Precision@K = true edges among top K pairs / K
 Lift@K      = Precision@K / edge density
 ```
+
+Intuitively, the analysis assigns each candidate pair a fluctuation-derived score, ranks pairs by that score, treats the top `K` as predicted edges, and compares those predictions with the known undirected interaction graph. Lift@K usually decreases as `K` grows because the highest-scoring pairs are selected first; larger `K` values progressively include lower-scoring, less distinctive pairs, so precision moves toward the background edge density.
 
 The current implementation also evaluates an activity baseline (`total_activity_i × total_activity_j`), a diagnostic degree baseline (`degree_i × degree_j`), a time-shuffled covariance baseline, and a lagged-correlation inverse analysis.
 
@@ -342,7 +364,7 @@ All numerical claims in this section are grounded in tracked CSV or Markdown out
 
 The weekly activity statistics in [`results/preprocessing/W/activity_stats_min_activity_75_min_windows_10.csv`](results/preprocessing/W/activity_stats_min_activity_75_min_windows_10.csv) contain 38,740 active users. The median weekly Fano factor is **6.505**, and more than **99.99%** of retained users have Fano factor above 1. The daily statistics in [`results/preprocessing/D/activity_stats_min_activity_50_min_windows_10.csv`](results/preprocessing/D/activity_stats_min_activity_50_min_windows_10.csv) show a lower but still overdispersed median Fano factor of **2.434**.
 
-These values suggest bursty activity, especially after weekly aggregation, without committing to a specific stochastic generative model.
+These values reject the simple fixed-rate Poisson explanation for many users and suggest bursty activity, especially after weekly aggregation, without committing to a specific stochastic generative model.
 
 <p align="center">
   <img src="results/analysis/fano_factor_analysis/W/fano_factor_distribution_log_log.png"
@@ -374,7 +396,7 @@ The activity-matched weekly null reports observed edge mean **1.379** versus act
 - [`rewired_aggregated_summary.csv`](results/analysis/lagged_covariance_null_models_analysis/degree_preserving_rewired/W/rewired_aggregated_summary.csv)
 - [`time_shuffled_aggregated_summary.csv`](results/analysis/lagged_covariance_null_models_analysis/time_shuffled_activity/W/time_shuffled_aggregated_summary.csv)
 
-The empirical p-values are **0.032258** for the reported one-sided comparisons where none of 30 null replicates exceeded the corresponding observed statistic. This is the finite-replicate resolution limit, `(1 + 0) / (1 + 30)`, rather than evidence for `p = 0`.
+The empirical p-values are **0.032258** for the reported one-sided comparisons where none of 30 null replicates exceeded the corresponding observed statistic. This is the finite-replicate resolution limit, `(1 + 0) / (1 + 30)`, rather than evidence for `p = 0`. The activity-matched comparison is especially important because it directly tests whether the edge/non-edge difference is only an artifact of connected users being more active overall.
 
 <p align="center">
   <img src="results/analysis/lagged_covariance_null_models_analysis/time_shuffled_activity/W/time_shuffled_covariance_histogram_log.png"
@@ -385,7 +407,7 @@ The empirical p-values are **0.032258** for the reported one-sided comparisons w
 
 ### Inverse Reconstruction
 
-The weekly inverse analysis uses 38,740 active users, 397 weekly windows, 1,334,564 undirected true edges, and an edge density of **0.001779**. The main lagged-covariance ranking achieves **Precision@100 = 0.190** and **Lift@100 = 106.83**, recovering 19 true edges among the top 100 candidate pairs. At `K = 1,334,564`, it achieves **Precision@K = 0.0253** and **Lift@K = 14.23**. These values are in [`results/analysis/inverse_problem_analysis/W/performance_metrics.csv`](results/analysis/inverse_problem_analysis/W/performance_metrics.csv).
+The weekly inverse analysis uses 38,740 active users, 397 weekly windows, 1,334,564 undirected true edges, and an edge density of **0.001779**. Randomly selecting a candidate pair would therefore hit a true edge with probability about **0.178%**, roughly one in 562 pairs. The main lagged-covariance ranking achieves **Precision@100 = 0.190** and **Lift@100 = 106.83**, recovering 19 true edges among the top 100 candidate pairs. At `K = 1,334,564`, it achieves **Precision@K = 0.0253** and **Lift@K = 14.23**. These values are in [`results/analysis/inverse_problem_analysis/W/performance_metrics.csv`](results/analysis/inverse_problem_analysis/W/performance_metrics.csv).
 
 The baselines clarify the interpretation. At `K = 100`, lagged covariance outperforms the activity baseline (**0.190** versus **0.150**) and the time-shuffled covariance baseline mean (**0.080**), but the degree baseline is much stronger (**0.650**) because it uses the observed graph itself as a diagnostic. Lagged correlation remains above random but is weaker (**Precision@100 = 0.010**). Supporting files are:
 
@@ -395,7 +417,7 @@ The baselines clarify the interpretation. At `K = 100`, lagged covariance outper
 - [`time_shuffled_covariance_baseline/summary_performance_metrics.csv`](results/analysis/inverse_problem_analysis/W/time_shuffled_covariance_baseline/summary_performance_metrics.csv)
 - [`inverse_problem_full_analysis.md`](results/analysis/inverse_problem_analysis/W/inverse_problem_full_analysis.md)
 
-Overall, activity fluctuations retain information about network connectivity, but the signal combines activity magnitude, hub structure, and temporal alignment.
+Overall, activity fluctuations retain information about network connectivity, but the signal combines activity magnitude, hub structure, and temporal alignment. The inverse problem recovers true edges better than random selection, yet it does not fully reconstruct the network.
 
 <p align="center">
   <img src="results/analysis/inverse_problem_analysis/W/precision_at_k.png"
@@ -419,7 +441,20 @@ Overall, activity fluctuations retain information about network connectivity, bu
 - The degree baseline is diagnostic rather than a realistic inference method because it uses the observed graph.
 - Finite null replicates limit empirical p-value resolution; with 30 replicates, the minimum reported one-sided value is 0.032258.
 
-The strongest defensible conclusion is that connected users are not random with respect to their activity fluctuations, and those fluctuations retain measurable information about the interaction network.
+The strongest defensible conclusion is that fluctuations contain meaningful network-related information. User activity is strongly overdispersed relative to a simple fixed-rate Poisson model; connected users show stronger and broader lagged association than non-connected users; structured null models indicate that simple activity level, topology, or temporal alignment do not fully explain the signal; and fluctuation-derived rankings recover true edges better than random selection. The network is not fully reconstructed, and causality is not established.
+
+---
+
+<a id="future-directions"></a>
+
+## 🔭 Future Directions
+
+The current inverse analysis predicts undirected edge existence. Natural next steps are:
+
+1. Infer edge **direction**, not only whether an undirected interaction exists.
+2. Study longer lags such as `w + 2` or `w + 3` to estimate the network's temporal memory.
+3. Test whether fluctuations can predict **future interactions**, rather than only describe existing ones.
+4. Study identifiability more generally: how much of a network's unknown edges, directions, or weights can be recovered from node fluctuations alone?
 
 ---
 
@@ -447,7 +482,7 @@ python -m unittest discover -s tests -v
 
 The test suite covers preprocessing, Fano calculations, lagged covariance and correlation, non-edge sampling, null models and empirical p-values, inverse scoring and baselines, deterministic randomness, global RNG isolation, daily/weekly loading behavior, and package/notebook separation. The suite uses focused synthetic and regression-style checks; it is not a full-dataset integration test suite.
 
-Current validation on the documentation branch ran 145 tests: 144 passed, and one metadata assertion failed because the existing test suite still lists `readme` as a deferred `pyproject.toml` field while this README update intentionally adds `readme = "README.md"` under `[project]`.
+Current validation on the documentation branch ran 145 tests successfully after updating the package metadata test to treat `readme = "README.md"` as intentional project metadata.
 
 ---
 
