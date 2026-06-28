@@ -22,6 +22,7 @@ from statoverflow.config import (
     WEEK_WINDOW,
     W_ACTIVITY_STATS_FILE,
 )
+from statoverflow.analysis.common import select_daily_exact_else_weekly
 
 
 def sturges_bins(values: pd.Series) -> int:
@@ -199,10 +200,11 @@ def plot_stats_window(window: str) -> None:
     :return: ``None``. Figures are shown and saved under
         ``ANALYSIS_FANO_FACTOR_DIR / window``.
     """
-    if window == DAY_WINDOW:
-        activity_stats_file = D_ACTIVITY_STATS_FILE
-    else:  # window == WEEK_WINDOW
-        activity_stats_file = W_ACTIVITY_STATS_FILE
+    activity_stats_file = select_daily_exact_else_weekly(
+        window,
+        D_ACTIVITY_STATS_FILE,
+        W_ACTIVITY_STATS_FILE,
+    )
 
     activity_stats = pd.read_csv(activity_stats_file)
     output_dir = ANALYSIS_FANO_FACTOR_DIR / window

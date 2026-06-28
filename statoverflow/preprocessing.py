@@ -45,6 +45,7 @@ from statoverflow.config import (
     W_MIN_ACTIVE_WINDOWS,
     W_MIN_ACTIVITY,
 )
+from statoverflow.analysis.common import select_daily_exact_else_weekly
 
 
 def load_stackoverflow_edges(file_path: Path = DATA_FILE) -> pd.DataFrame:
@@ -501,12 +502,11 @@ def run_pipeline_time_window(window: str) -> None:
     :param window: The time window to run the pipeline for.
     :return: None.
     """
-    if window == DAY_WINDOW:
-        min_total_activity = D_MIN_ACTIVITY
-        min_active_windows = D_MIN_ACTIVE_WINDOWS
-    else:  # window == WEEK_WINDOW
-        min_total_activity = W_MIN_ACTIVITY
-        min_active_windows = W_MIN_ACTIVE_WINDOWS
+    min_total_activity, min_active_windows = select_daily_exact_else_weekly(
+        window,
+        (D_MIN_ACTIVITY, D_MIN_ACTIVE_WINDOWS),
+        (W_MIN_ACTIVITY, W_MIN_ACTIVE_WINDOWS),
+    )
 
     run_preprocessing_pipeline(
         output_dir=PREPROCESSING_RES_DIR,

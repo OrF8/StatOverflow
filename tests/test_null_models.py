@@ -578,6 +578,130 @@ class NullModelTests(unittest.TestCase):
             ],
         )
 
+    def test_window_dispatch_delegates_to_daily_exact_selector(self) -> None:
+        selected = (Path("activity.csv"), Path("edges.csv"))
+        with (
+            patch.object(nm, "select_daily_exact_else_weekly", return_value=selected) as selector,
+            patch.object(nm, "run_null_models_analysis_pipeline") as pipeline,
+        ):
+            nm.run_null_models_pipeline_time_window("Z", seed=456)
+
+        selector.assert_called_once_with(
+            "Z",
+            (D_ACTIVITY_MATRIX_FILE, D_STATIC_EDGES_FILE),
+            (W_ACTIVITY_MATRIX_FILE, W_STATIC_EDGES_FILE),
+        )
+        pipeline.assert_called_once_with("z", selected[0], selected[1], SOURCE_COL, DEST_COL, seed=456)
+
+    def test_validated_input_loader_delegates_after_parameter_and_shape_checks(self) -> None:
+        activity = pd.DataFrame([[1, 2], [3, 4]], index=[1, 2])
+        static_edges = pd.DataFrame({SOURCE_COL: [1], DEST_COL: [2]})
+        filtered = static_edges.copy()
+
+        with (
+            patch.object(nm, "load_directed_activity_inputs", return_value=(activity, static_edges)) as loader,
+            patch.object(nm, "filter_directed_edges_to_activity_users", return_value=(filtered, [(1, 2)])) as edge_filter,
+        ):
+            loaded_activity, loaded_edges, edge_pairs = nm._load_validated_null_model_inputs(
+                Path("activity.csv"),
+                Path("edges.csv"),
+                SOURCE_COL,
+                DEST_COL,
+                replicates=1,
+                subset_fraction=1,
+            )
+
+        loader.assert_called_once_with(Path("activity.csv"), Path("edges.csv"))
+        edge_filter.assert_called_once_with(activity, static_edges, SOURCE_COL, DEST_COL)
+        self.assertIs(loaded_activity, activity)
+        self.assertIs(loaded_edges, filtered)
+        self.assertEqual(edge_pairs, [(1, 2)])
+
+    def test_validated_input_loader_validation_order(self) -> None:
+        with patch.object(nm, "load_directed_activity_inputs") as loader:
+            with self.assertRaisesRegex(ValueError, "replicates must be at least 1"):
+                nm._load_validated_null_model_inputs(
+                    Path("activity.csv"),
+                    Path("edges.csv"),
+                    SOURCE_COL,
+                    DEST_COL,
+                    replicates=0,
+                    subset_fraction=1,
+                )
+        loader.assert_not_called()
+
+        with patch.object(nm, "load_directed_activity_inputs") as loader:
+            with self.assertRaisesRegex(ValueError, "subset_fraction must be greater than 0 and at most 1"):
+                nm._load_validated_null_model_inputs(
+                    Path("activity.csv"),
+                    Path("edges.csv"),
+                    SOURCE_COL,
+                    DEST_COL,
+                    replicates=1,
+                    subset_fraction=0,
+                )
+        loader.assert_not_called()
+
+        static_edges = pd.DataFrame({"not_src": [1], "not_dst": [2]})
+        for activity, message in [
+            (pd.DataFrame([[1, 2]], index=[1]), "at least two users"),
+            (pd.DataFrame([[1], [2]], index=[1, 2]), "at least two time windows"),
+        ]:
+            with (
+                patch.object(nm, "load_directed_activity_inputs", return_value=(activity, static_edges)),
+                patch.object(nm, "filter_directed_edges_to_activity_users") as edge_filter,
+            ):
+                with self.assertRaisesRegex(ValueError, message):
+                    nm._load_validated_null_model_inputs(
+                        Path("activity.csv"),
+                        Path("edges.csv"),
+                        SOURCE_COL,
+                        DEST_COL,
+                        replicates=1,
+                        subset_fraction=1,
+                    )
+            edge_filter.assert_not_called()
+
+        valid_activity = pd.DataFrame([[1, 2], [2, 3]], index=[1, 2])
+        with (
+            patch.object(nm, "load_directed_activity_inputs", return_value=(valid_activity, static_edges)),
+            patch.object(nm, "filter_directed_edges_to_activity_users", return_value=(static_edges.iloc[0:0], [])),
+        ):
+            with self.assertRaisesRegex(ValueError, "no observed edges remain after filtering to activity-matrix users"):
+                nm._load_validated_null_model_inputs(
+                    Path("activity.csv"),
+                    Path("edges.csv"),
+                    SOURCE_COL,
+                    DEST_COL,
+                    replicates=1,
+                    subset_fraction=1,
+                )
+
+    def test_removed_loading_filtering_and_window_branch_patterns_stay_out_of_null_model_functions(self) -> None:
+        module_tree = ast.parse(Path("statoverflow/analysis/null_models.py").read_text(encoding="utf-8"))
+        functions = {node.name: node for node in module_tree.body if isinstance(node, ast.FunctionDef)}
+
+        read_csv_calls = [
+            node
+            for node in ast.walk(functions["_load_validated_null_model_inputs"])
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "read_csv"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "pd"
+        ]
+        self.assertEqual([], read_csv_calls)
+
+        dispatch_ifs = [
+            node
+            for node in ast.walk(functions["run_null_models_pipeline_time_window"])
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name)
+            and node.test.left.id == "window"
+        ]
+        self.assertEqual([], dispatch_ifs)
+
     def test_notebook_module_separation(self) -> None:
         notebook = json.loads(Path("null_model_comparisons.ipynb").read_text(encoding="utf-8"))
         nb_defined = self._notebook_function_names(notebook)
