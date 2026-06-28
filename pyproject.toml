@@ -7,6 +7,10 @@ name = "statoverflow"
 version = "0.1.0"
 description = "Research workflows for analyzing activity fluctuations and interaction networks on Stack Overflow."
 requires-python = ">=3.9"
+authors = [
+    { name = "Or Forshmit", email = "or.forshmit@mail.huji.ac.il" },
+    { name = "Noam Kimhi", email = "noam.kimhi@mail.huji.ac.il" },
+]
 classifiers = [
     "Private :: Do Not Upload",
 ]
