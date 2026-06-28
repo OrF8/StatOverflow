@@ -63,12 +63,21 @@ IMPORT_ROOT_TO_DISTRIBUTION = {
 DEFERRED_PROJECT_FIELDS = {
     "readme",
     "license",
-    "authors",
     "maintainers",
     "scripts",
     "gui-scripts",
     "entry-points",
 }
+EXPECTED_AUTHORS = [
+    {
+        "name": "Or Forshmit",
+        "email": "or.forshmit@mail.huji.ac.il",
+    },
+    {
+        "name": "Noam Kimhi",
+        "email": "noam.kimhi@mail.huji.ac.il",
+    },
+]
 
 
 def load_pyproject():
@@ -127,6 +136,7 @@ class PyprojectMetadataTests(unittest.TestCase):
         self.assertEqual(project["name"], "statoverflow")
         self.assertEqual(project["version"], "0.1.0")
         self.assertEqual(project["requires-python"], ">=3.9")
+        self.assertEqual(project["authors"], EXPECTED_AUTHORS)
         self.assertIn("Private :: Do Not Upload", project["classifiers"])
         self.assertFalse(DEFERRED_PROJECT_FIELDS & project.keys())
 
