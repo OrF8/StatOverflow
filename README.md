@@ -52,6 +52,7 @@ Presentation slides are available in [`Statoverflow Presentation.pptx`](Statover
 - [👥 Contributors](#contributors)
 - [🎓 Course Context](#course-context)
 - [📚 References](#references)
+- [📄 License](#license)
 
 ---
 
@@ -551,3 +552,15 @@ The project connects course themes around fluctuations in dynamical systems, net
 
 - Hilfinger, Andreas, Thomas M. Norman, and Johan Paulsson. 2016. "Exploiting Natural Fluctuations to Identify Kinetic Mechanisms in Sparsely Characterized Systems." *Cell Systems* 2(4): 251-259. DOI: [10.1016/j.cels.2016.04.002](https://doi.org/10.1016/j.cels.2016.04.002).
 - SNAP. "Stack Overflow temporal network." Stanford Network Analysis Project. Dataset page: [https://snap.stanford.edu/data/sx-stackoverflow.html](https://snap.stanford.edu/data/sx-stackoverflow.html).
+
+## 📄 License
+
+The original source code and software documentation in this repository are
+licensed under the [MIT License](LICENSE).
+
+The Stack Overflow/SNAP dataset, derived data, third-party research materials,
+and other externally sourced content are not relicensed under MIT. They remain
+subject to their respective source licenses and attribution requirements.
+
+The project presentation and logo are © 2026 Or Forshmit and Noam Kimhi unless
+otherwise stated.

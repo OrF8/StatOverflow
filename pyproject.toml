@@ -1,13 +1,15 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "statoverflow"
-version = "0.1.0"
+name = "StatOverflow"
+version = "1.0.0"
 description = "Research workflows for analyzing activity fluctuations and interaction networks on Stack Overflow."
 readme = "README.md"
 requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Or Forshmit", email = "or.forshmit@mail.huji.ac.il" },
     { name = "Noam Kimhi", email = "noam.kimhi@mail.huji.ac.il" },
