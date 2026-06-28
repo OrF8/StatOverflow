@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "statoverflow"
+version = "0.1.0"
+description = "Research workflows for analyzing activity fluctuations and interaction networks on Stack Overflow."
+requires-python = ">=3.9"
+classifiers = [
+    "Private :: Do Not Upload",
+]
+dependencies = [
+    "ipython>=8.18.1",
+    "matplotlib>=3.9.4",
+    "networkx>=3.2.1",
+    "numpy>=2.0.2",
+    "pandas>=2.3.3",
+    "tqdm>=4.68.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ipykernel>=6.31.0",
+    "ipywidgets>=8.1.8",
+    "tomli>=2.0; python_version < '3.11'",
+]
+
+[tool.setuptools]
+packages = []
+py-modules = []
+include-package-data = false
