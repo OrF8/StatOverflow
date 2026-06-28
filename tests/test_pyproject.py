@@ -119,7 +119,7 @@ class PyprojectMetadataTests(unittest.TestCase):
 
         self.assertEqual(project["name"], "statoverflow")
         self.assertEqual(project["version"], "0.1.0")
-        self.assertEqual(project["requires-python"], ">=3.10")
+        self.assertEqual(project["requires-python"], ">=3.9")
         self.assertIn("Private :: Do Not Upload", project["classifiers"])
         self.assertFalse(DEFERRED_PROJECT_FIELDS & project.keys())
 
