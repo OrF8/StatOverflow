@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from tqdm.auto import trange
 
-from Constants import (
+from statoverflow.config import (
     ANALYSIS_INVERSE_PROBLEM_DIR,
     DEFAULT_SEED,
     DPI,

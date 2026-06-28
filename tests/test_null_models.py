@@ -16,7 +16,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
-from Constants import (
+from statoverflow.config import (
     ANALYSIS_ACTIVITY_MATCHED_DIR,
     ANALYSIS_REWIRED_DIR,
     ANALYSIS_TIME_SHUFFLED_DIR,
@@ -504,7 +504,7 @@ class NullModelTests(unittest.TestCase):
 
         self.assertTrue("Null model comparisons" in "".join(notebook["cells"][0]["source"]))
         code_sources = ["".join(cell.get("source", [])) for cell in notebook["cells"] if cell["cell_type"] == "code"]
-        self.assertIn("from Constants import DAY_WINDOW, WEEK_WINDOW\n", code_sources[0])
+        self.assertIn("from statoverflow.config import DAY_WINDOW, WEEK_WINDOW\n", code_sources[0])
         self.assertIn("from statoverflow.analysis.null_models import run_null_models_pipeline_time_window\n", code_sources[0])
         self.assertEqual(code_sources[1].strip(), "run_null_models_pipeline_time_window(window=WEEK_WINDOW)")
         self.assertEqual(code_sources[2].strip(), "run_null_models_pipeline_time_window(window=DAY_WINDOW)")

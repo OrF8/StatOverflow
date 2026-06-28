@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from pandas.testing import assert_frame_equal, assert_series_equal
 
-from Constants import (
+from statoverflow.config import (
     D_ACTIVITY_MATRIX_FILE,
     D_STATIC_EDGES_FILE,
     WEEK_WINDOW,

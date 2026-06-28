@@ -14,7 +14,7 @@ matplotlib.use("Agg")
 import numpy as np
 import pandas as pd
 
-from Constants import (
+from statoverflow.config import (
     ANALYSIS_LAGGED_COV_DIR,
     DAY_WINDOW,
     DEFAULT_SEED,
