@@ -141,6 +141,41 @@ class LaggedCovarianceTests(unittest.TestCase):
             self.assertIn(src, users)
             self.assertIn(dst, users)
 
+    def test_sample_non_edge_pairs_rejects_negative_request_without_random_draw(self) -> None:
+        random.seed(DEFAULT_SEED)
+        state = random.getstate()
+
+        with self.assertRaisesRegex(ValueError, "non-negative"):
+            lagged.sample_non_edge_pairs([1, 2], set(), -1)
+
+        self.assertEqual(state, random.getstate())
+
+    def test_sample_non_edge_pairs_zero_request_returns_empty_without_random_draw(self) -> None:
+        random.seed(DEFAULT_SEED)
+        state = random.getstate()
+
+        self.assertEqual([], lagged.sample_non_edge_pairs([1], set(), 0))
+
+        self.assertEqual(state, random.getstate())
+
+    def test_sample_non_edge_pairs_rejects_one_user_saturated_and_oversized_requests(self) -> None:
+        with self.assertRaisesRegex(ValueError, "insufficient directed non-edges"):
+            lagged.sample_non_edge_pairs([1], set(), 1)
+
+        saturated = {(src, dst) for src in [1, 2, 3] for dst in [1, 2, 3] if src != dst}
+        with self.assertRaisesRegex(ValueError, "insufficient directed non-edges"):
+            lagged.sample_non_edge_pairs([1, 2, 3], saturated, 1)
+
+        with self.assertRaisesRegex(ValueError, "insufficient directed non-edges"):
+            lagged.sample_non_edge_pairs([1, 2, 3], {(1, 2)}, 6)
+
+    def test_sample_non_edge_pairs_feasible_request_preserves_seeded_snapshot(self) -> None:
+        random.seed(DEFAULT_SEED)
+
+        pairs = lagged.sample_non_edge_pairs([1, 2, 3, 4, 5], {(1, 2), (2, 3), (3, 4)}, 6)
+
+        self.assertEqual([(4, 3), (1, 5), (5, 4), (3, 2), (1, 3), (5, 2)], pairs)
+
     def test_covariance_file_pipeline_filters_edges_and_writes_schema(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root, activity_file, edges_file = self._write_synthetic_inputs(Path(tmpdir))
@@ -190,6 +225,47 @@ class LaggedCovarianceTests(unittest.TestCase):
             self.assertEqual(list(results.columns), ["type", "correlation"])
             self.assertEqual(set(results["type"]), {"edge", "non_edge"})
             self.assertEqual(list(summary.columns), SUMMARY_COLUMNS)
+
+    def test_lagged_file_analyses_reject_insufficient_users_windows_and_edges(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+
+            one_user = pd.DataFrame([[1, 2, 3]], index=[1], columns=["t0", "t1", "t2"])
+            one_user_file = root / "one_user.csv"
+            one_user.to_csv(one_user_file)
+            edges_file = root / "edges.csv"
+            pd.DataFrame({SOURCE_COL: [1], DEST_COL: [2]}).to_csv(edges_file, index=False)
+            with self.assertRaisesRegex(ValueError, "at least two users"):
+                lagged.run_lagged_covariance_analysis(root / "out_users", one_user_file, edges_file, SOURCE_COL, DEST_COL)
+
+            one_window = pd.DataFrame([[1], [2]], index=[1, 2], columns=["t0"])
+            one_window_file = root / "one_window.csv"
+            one_window.to_csv(one_window_file)
+            with self.assertRaisesRegex(ValueError, "at least two time windows"):
+                lagged.run_lagged_covariance_analysis(root / "out_windows", one_window_file, edges_file, SOURCE_COL, DEST_COL)
+
+            two_windows = pd.DataFrame([[1, 2], [2, 3]], index=[1, 2], columns=["t0", "t1"])
+            two_window_file = root / "two_windows.csv"
+            two_windows.to_csv(two_window_file)
+            with self.assertRaisesRegex(ValueError, "at least three time windows"):
+                lagged.run_lagged_correlation_analysis(root / "out_corr_windows", two_window_file, edges_file, SOURCE_COL, DEST_COL)
+
+            no_retained_edges = root / "outside_edges.csv"
+            pd.DataFrame({SOURCE_COL: [99], DEST_COL: [100]}).to_csv(no_retained_edges, index=False)
+            two_windows_file = root / "valid_cov.csv"
+            two_windows.to_csv(two_windows_file)
+            with self.assertRaisesRegex(ValueError, "no observed edges remain"):
+                lagged.run_lagged_covariance_analysis(root / "out_no_cov_edges", two_windows_file, no_retained_edges, SOURCE_COL, DEST_COL)
+
+            pd.DataFrame([[1, 2, 3], [2, 3, 4]], index=[1, 2], columns=["t0", "t1", "t2"]).to_csv(two_windows_file)
+            with self.assertRaisesRegex(ValueError, "no observed edges remain"):
+                lagged.run_lagged_correlation_analysis(root / "out_no_corr_edges", two_windows_file, no_retained_edges, SOURCE_COL, DEST_COL)
+
+            self.assertFalse((root / "out_users").exists())
+            self.assertFalse((root / "out_windows").exists())
+            self.assertFalse((root / "out_corr_windows").exists())
+            self.assertFalse((root / "out_no_cov_edges").exists())
+            self.assertFalse((root / "out_no_corr_edges").exists())
 
     def test_window_title_suffix_preserves_dispatch_behavior(self) -> None:
         self.assertEqual(lagged.window_title_suffix(DAY_WINDOW.lower()), " - Daily Activity")
@@ -338,6 +414,44 @@ class LaggedCovarianceTests(unittest.TestCase):
             lagged.EDGE_COVS_KEY,
         ])
         np.testing.assert_array_equal(result[lagged.EDGE_COVS_KEY], edge_corrs)
+
+    def test_lagged_plotting_pipelines_reject_no_finite_edge_statistics(self) -> None:
+        activity = pd.DataFrame([[1.0, 2.0, 3.0], [2.0, 3.0, 4.0]], index=[1, 2])  # type: ignore
+
+        with patch.object(
+            lagged,
+            "run_lagged_covariance_analysis",
+            return_value=(np.array([np.nan]), np.array([0.0]), [(1, 2)], activity),
+        ):
+            with self.assertRaisesRegex(ValueError, "no finite edge"):
+                lagged.run_analysis_pipeline(Path("out"), Path("activity.csv"), Path("edges.csv"), "src", "dst", "w")
+
+        with patch.object(
+            lagged,
+            "run_lagged_correlation_analysis",
+            return_value=(np.array([np.nan]), np.array([0.0]), [(1, 2)], activity),
+        ):
+            with self.assertRaisesRegex(ValueError, "no finite edge"):
+                lagged.run_analysis_pipeline_corr(Path("out"), Path("activity.csv"), Path("edges.csv"), "src", "dst", "w")
+
+    def test_plot_histogram_without_explicit_bins_rejects_empty_or_no_finite_inputs(self) -> None:
+        args = {"alpha": 0.6, "label": "Edges", "color": "blue"}
+        non_edge_args = {"alpha": 0.6, "label": "Non-edges", "color": "red"}
+
+        with self.assertRaisesRegex(ValueError, "no finite"):
+            lagged.plot_histogram(np.array([]), np.array([]), 3, args, non_edge_args, "x", "title", Path("out.png"))
+
+        with self.assertRaisesRegex(ValueError, "no finite"):
+            lagged.plot_histogram(
+                np.array([np.nan, np.inf]),
+                np.array([np.nan, -np.inf]),
+                3,
+                args,
+                non_edge_args,
+                "x",
+                "title",
+                Path("out.png"),
+            )
 
     def test_window_dispatch_all_cases(self) -> None:
         with (
