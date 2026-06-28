@@ -9,7 +9,7 @@ NULL_MODEL_REWIRE_SWAP_FRACTION: Final[float] = 1.0
 DPI: Final[int] = 300
 FIG_SIZE: Final[Tuple[int, int]] = (8, 5)
 
-BASE_DIR: Final[Path] = Path(__file__).resolve().parent
+BASE_DIR: Final[Path] = Path(__file__).resolve().parents[1]
 DATA_DIR: Final[Path] = BASE_DIR / "data"
 RESULTS_DIR: Final[Path] = BASE_DIR / "results"
 PREPROCESSING_RES_DIR: Final[Path] = RESULTS_DIR / "preprocessing"

@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 
-class ConstantsPathTests(unittest.TestCase):
+class ConfigPathTests(unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[1]
 
     def run_subprocess(self, code: str, cwd: Path) -> str:
@@ -30,16 +30,16 @@ class ConstantsPathTests(unittest.TestCase):
         )
         return result.stdout
 
-    def serialize_constants_paths(self, cwd: Path) -> dict[str, str]:
+    def serialize_config_paths(self, cwd: Path) -> dict[str, str]:
         output = self.run_subprocess(
             """
             import json
             from pathlib import Path
-            import Constants
+            import statoverflow.config as config
 
             paths = {
                 name: str(value.resolve())
-                for name, value in vars(Constants).items()
+                for name, value in vars(config).items()
                 if name.isupper() and isinstance(value, Path)
             }
             print(json.dumps(dict(sorted(paths.items())), sort_keys=True))
@@ -48,7 +48,7 @@ class ConstantsPathTests(unittest.TestCase):
         )
         return json.loads(output)
 
-    def test_paths_resolve_relative_to_constants_file_from_external_cwd(self) -> None:
+    def test_paths_resolve_relative_to_config_file_from_external_cwd(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             external_cwd = Path(tmpdir).resolve()
             self.assertNotEqual(external_cwd, self.REPO_ROOT)
@@ -57,22 +57,22 @@ class ConstantsPathTests(unittest.TestCase):
                 """
                 import json
                 from pathlib import Path
-                import Constants
+                import statoverflow.config as config
 
                 selected = {
-                    "BASE_DIR": Constants.BASE_DIR,
-                    "DATA_DIR": Constants.DATA_DIR,
-                    "RESULTS_DIR": Constants.RESULTS_DIR,
-                    "PREPROCESSING_RES_DIR": Constants.PREPROCESSING_RES_DIR,
-                    "ANALYSIS_DIR": Constants.ANALYSIS_DIR,
-                    "ANALYSIS_FANO_FACTOR_DIR": Constants.ANALYSIS_FANO_FACTOR_DIR,
-                    "ANALYSIS_LAGGED_COV_DIR": Constants.ANALYSIS_LAGGED_COV_DIR,
-                    "ANALYSIS_NULL_MODEL_DIR": Constants.ANALYSIS_NULL_MODEL_DIR,
-                    "ANALYSIS_INVERSE_PROBLEM_DIR": Constants.ANALYSIS_INVERSE_PROBLEM_DIR,
+                    "BASE_DIR": config.BASE_DIR,
+                    "DATA_DIR": config.DATA_DIR,
+                    "RESULTS_DIR": config.RESULTS_DIR,
+                    "PREPROCESSING_RES_DIR": config.PREPROCESSING_RES_DIR,
+                    "ANALYSIS_DIR": config.ANALYSIS_DIR,
+                    "ANALYSIS_FANO_FACTOR_DIR": config.ANALYSIS_FANO_FACTOR_DIR,
+                    "ANALYSIS_LAGGED_COV_DIR": config.ANALYSIS_LAGGED_COV_DIR,
+                    "ANALYSIS_NULL_MODEL_DIR": config.ANALYSIS_NULL_MODEL_DIR,
+                    "ANALYSIS_INVERSE_PROBLEM_DIR": config.ANALYSIS_INVERSE_PROBLEM_DIR,
                 }
                 print(json.dumps({
                     "cwd": str(Path.cwd().resolve()),
-                    "file_parent": str(Path(Constants.__file__).resolve().parent),
+                    "file_parent": str(Path(config.__file__).resolve().parent),
                     "paths": {name: str(value) for name, value in selected.items()},
                 }, sort_keys=True))
                 """,
@@ -83,7 +83,7 @@ class ConstantsPathTests(unittest.TestCase):
             paths = {name: Path(value) for name, value in payload["paths"].items()}
 
             self.assertEqual(external_cwd, Path(payload["cwd"]))
-            self.assertEqual(paths["BASE_DIR"], file_parent)
+            self.assertEqual(paths["BASE_DIR"], file_parent.parent)
             self.assertEqual(paths["DATA_DIR"], paths["BASE_DIR"] / "data")
             self.assertEqual(paths["RESULTS_DIR"], paths["BASE_DIR"] / "results")
             self.assertEqual(paths["PREPROCESSING_RES_DIR"], paths["RESULTS_DIR"] / "preprocessing")
@@ -94,13 +94,13 @@ class ConstantsPathTests(unittest.TestCase):
             self.assertEqual(paths["ANALYSIS_INVERSE_PROBLEM_DIR"], paths["ANALYSIS_DIR"] / "inverse_problem_analysis")
 
     def test_all_path_constants_are_invariant_across_working_directories(self) -> None:
-        root_paths = self.serialize_constants_paths(self.REPO_ROOT)
+        root_paths = self.serialize_config_paths(self.REPO_ROOT)
         with tempfile.TemporaryDirectory() as tmpdir:
-            external_paths = self.serialize_constants_paths(Path(tmpdir))
+            external_paths = self.serialize_config_paths(Path(tmpdir))
 
         self.assertEqual(root_paths, external_paths)
 
-    def test_importing_constants_does_not_create_directories(self) -> None:
+    def test_importing_config_does_not_create_directories(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             external_cwd = Path(tmpdir)
             output = self.run_subprocess(
@@ -110,7 +110,7 @@ class ConstantsPathTests(unittest.TestCase):
                 from unittest.mock import patch
 
                 with patch("pathlib.Path.mkdir") as mkdir:
-                    import Constants
+                    import statoverflow.config
 
                 print(json.dumps({
                     "mkdir_calls": mkdir.call_count,
@@ -128,8 +128,9 @@ class ConstantsPathTests(unittest.TestCase):
             self.assertFalse((external_cwd / "data").exists())
             self.assertFalse((external_cwd / "results").exists())
 
-    def test_constants_has_no_module_level_mkdir_calls(self) -> None:
-        tree = ast.parse((self.REPO_ROOT / "Constants.py").read_text(encoding="utf-8"))
+    def test_config_has_no_module_level_mkdir_calls(self) -> None:
+        config_path = self.REPO_ROOT / "statoverflow" / "config.py"
+        tree = ast.parse(config_path.read_text(encoding="utf-8"))
 
         for node in tree.body:
             if isinstance(node, (ast.Expr, ast.Assign, ast.AnnAssign, ast.AugAssign)):
