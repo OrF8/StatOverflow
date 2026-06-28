@@ -18,6 +18,10 @@ The project asks a deliberately tricky question: if we observe only how users' a
 
 This project was developed by [Or Forshmit](https://github.com/OrF8) and [Noam Kimhi](https://github.com/noam-kimhi) for **67562 – Dynamics, Networks and Computation** at [The Hebrew University of Jerusalem](https://en.huji.ac.il/).
 
+Presentation slides are available in [`Statoverflow Presentation.pptx`](Statoverflow%20Presentation.pptx).
+
+> 🎓 Final Grade: **TBD**
+
 <p align="center">
   <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="NumPy 2.0.2+" src="https://img.shields.io/badge/NumPy-2.0.2%2B-013243?style=flat-square&logo=numpy&logoColor=white">
@@ -114,23 +118,23 @@ data/sx-stackoverflow-a2q.txt.gz
 
 The loader reads a whitespace-separated gzip file with three columns. Conceptually each row is `(u, v, t)`: the answerer `u`, the asker `v`, and the Unix timestamp `t`.
 
-| Column | Meaning in this project | Verified source |
-|---|---|---|
-| `src` | Answer-writing user `u` | `statoverflow/config.py`, `statoverflow/preprocessing.py` |
-| `dst` | Question-owning user `v` | `statoverflow/config.py`, `statoverflow/preprocessing.py` |
-| `timestamp` | Unix timestamp in seconds | `statoverflow/preprocessing.py` |
+| Column      | Meaning in this project   | Verified source                                           |
+|-------------|---------------------------|-----------------------------------------------------------|
+| `src`       | Answer-writing user `u`   | `statoverflow/config.py`, `statoverflow/preprocessing.py` |
+| `dst`       | Question-owning user `v`  | `statoverflow/config.py`, `statoverflow/preprocessing.py` |
+| `timestamp` | Unix timestamp in seconds | `statoverflow/preprocessing.py`                           |
 
 Dataset source: [SNAP Stack Overflow temporal network](https://snap.stanford.edu/data/sx-stackoverflow.html).
 
 The repository keeps the compressed raw edge list under Git LFS. Derived `data/` and `results/` artifacts are also configured for Git LFS tracking through `.gitattributes`, so users should fetch LFS objects before expecting large CSVs and PNGs to be present locally.
 
-| Representation | Construction | Current tracked weekly setting |
-|---|---|---:|
-| Temporal edge list | Raw answer-to-question events | `src`, `dst`, `timestamp` |
-| Active users | Source users with enough activity | ≥ 75 answers and ≥ 10 active weeks |
-| Weekly activity matrix | User rows, week columns, answer counts | 38,740 users × 397 weeks |
-| Weekly static directed graph | Unique active-source `src → dst` pairs | 9,593,081 directed edges before inverse undirected filtering |
-| Inverse evaluation graph | Unique undirected pairs among activity users | 1,334,564 true edges |
+| Representation               | Construction                                 |                               Current tracked weekly setting |
+|------------------------------|----------------------------------------------|-------------------------------------------------------------:|
+| Temporal edge list           | Raw answer-to-question events                |                                    `src`, `dst`, `timestamp` |
+| Active users                 | Source users with enough activity            |                           ≥ 75 answers and ≥ 10 active weeks |
+| Weekly activity matrix       | User rows, week columns, answer counts       |                                     38,740 users × 397 weeks |
+| Weekly static directed graph | Unique active-source `src → dst` pairs       | 9,593,081 directed edges before inverse undirected filtering |
+| Inverse evaluation graph     | Unique undirected pairs among activity users |                                         1,334,564 true edges |
 
 Daily preprocessing is also tracked, using ≥ 50 answers and ≥ 10 active days.
 
@@ -171,10 +175,10 @@ Precision@K and lift evaluation
 
 `statoverflow/preprocessing.py` converts Unix timestamps with `pd.to_datetime(..., unit="s")`, assigns integer daily or weekly windows relative to the first timestamp, and filters users by source-user activity. The configured thresholds are:
 
-| Window | Minimum total activity | Minimum active windows |
-|---|---:|---:|
-| Daily (`D`) | 50 answers | 10 days |
-| Weekly (`W`) | 75 answers | 10 weeks |
+| Window       | Minimum total activity  | Minimum active windows  |
+|--------------|:-----------------------:|:-----------------------:|
+| Daily (`D`)  |       50 answers        |         10 days         |
+| Weekly (`W`) |       75 answers        |        10 weeks         |
 
 The preprocessing pipeline writes filtered temporal edges, long-format activity, wide activity matrices, user statistics, static directed edges, user degrees, and threshold diagnostics under `results/preprocessing/`.
 
@@ -208,11 +212,11 @@ The static directed graph contains an edge `u → v` if `u` answered a question 
 
 The null-model analysis uses 30 replicates and a 30% edge subset per replicate.
 
-| Null model | Randomized | Preserved | Alternative explanation tested |
-|---|---|---|---|
-| Activity-matched non-edges | Non-edge pairs sampled within mean-activity quantile bins | Source/destination activity level distribution | Edge signal is only an activity-level artifact |
-| Degree-preserving rewired networks | Directed edge endpoints via NetworkX edge swaps | Approximate in/out degree structure | Edge signal is only hub or degree structure |
-| Time-shuffled activity | Each user's activity values are shuffled across time | User activity distribution, labels, and static edges | Edge signal is only marginal burstiness, not temporal alignment |
+| Null model                         | Randomized                                                | Preserved                                            | Alternative explanation tested                                  |
+|------------------------------------|-----------------------------------------------------------|------------------------------------------------------|-----------------------------------------------------------------|
+| Activity-matched non-edges         | Non-edge pairs sampled within mean-activity quantile bins | Source/destination activity level distribution       | Edge signal is only an activity-level artifact                  |
+| Degree-preserving rewired networks | Directed edge endpoints via NetworkX edge swaps           | Approximate in/out degree structure                  | Edge signal is only hub or degree structure                     |
+| Time-shuffled activity             | Each user's activity values are shuffled across time      | User activity distribution, labels, and static edges | Edge signal is only marginal burstiness, not temporal alignment |
 
 The activity-matched null model receives special emphasis in the project story: each replicate samples 30% of observed edges, matches each sampled connected pair to a non-connected pair with similar source and destination mean activity, and repeats the comparison 30 times. The implementation uses 10 mean-activity quantile bins, with a random non-edge fallback when a bin match is unavailable.
 
@@ -273,10 +277,13 @@ StatOverflow/
 ├── null_model_comparisons.ipynb
 ├── inverse_problem.ipynb
 ├── pyproject.toml
-└── README.md
+├── README.md
+└── Statoverflow Presentation.pptx
 ```
 
 `statoverflow/` contains reusable package logic. The notebooks orchestrate the scientific workflows in a readable order. `tests/` contains regression and characterization tests for the extracted package behavior. `data/` and `results/` contain Git LFS-managed artifacts, including the raw SNAP input, cached preprocessing outputs, summaries, and figures.
+
+`Statoverflow Presentation.pptx` - The final presentation used to present the project, summarizing the motivation, research questions, methodology, null-model analyses, results, conclusions, limitations, and possible future directions. The speaker notes contain the accompanying explanations and script used during the presentation. 
 
 ---
 
