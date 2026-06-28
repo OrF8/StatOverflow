@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from Constants import (
+from statoverflow.config import (
     ACTIVE_TIME_WINDOWS_COL,
     ANALYSIS_FANO_FACTOR_DIR,
     DAY_WINDOW,

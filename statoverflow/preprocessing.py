@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from tqdm.auto import tqdm
 
-from Constants import (
+from statoverflow.config import (
     ACTIVE_TIME_WINDOWS_COL,
     ACTIVITY_COL,
     COLUMN_NAMES,

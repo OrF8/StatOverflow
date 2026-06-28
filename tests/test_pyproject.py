@@ -35,7 +35,6 @@ EXPECTED_DEV_DEPENDENCIES = {
     "tomli",
 }
 LOCAL_IMPORT_ROOTS = {
-    "Constants",
     "statoverflow",
 }
 STDLIB_MODULE_NAMES = getattr(
