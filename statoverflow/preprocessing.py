@@ -200,6 +200,9 @@ def build_activity_matrix(
     :param fill_missing: If True, missing user-window entries are filled with zero.
     :return: Activity matrix as a DataFrame indexed by user.
     """
+    if activity_long.empty and all_time_windows is None:
+        raise ValueError("empty activity data requires explicit time windows")
+
     activity_matrix = activity_long.pivot(
         index=USER_COL,
         columns=TIME_WINDOW_COL,
@@ -274,6 +277,8 @@ def compute_threshold_diagnostics(
         active_window_options = list(min_active_windows_values)
 
     total_edges = len(edges)
+    if total_edges == 0:
+        raise ValueError("empty edge data cannot be used for threshold diagnostics")
 
     for threshold in tqdm(thresholds, desc="Thresholds"):
         for min_active_windows in tqdm(active_window_options, desc=f"min_active_windows for {threshold}"):
@@ -397,10 +402,9 @@ def collect_and_plot_diagnostics(
     :param window: Pandas-compatible time window string, such as 'D', 'W', or 'M'.
     :return: None.
     """
-    output_dir = output_dir / window
-    output_dir.mkdir(parents=True, exist_ok=True)
-
     edges = load_stackoverflow_edges()
+    if edges.empty:
+        raise ValueError("empty edge data cannot be used for threshold diagnostics")
     edges = add_datetime_column(edges)
     edges = add_time_window_column(edges, window)
 
@@ -409,6 +413,9 @@ def collect_and_plot_diagnostics(
         thresholds=thresholds,
         min_active_windows_values=min_active_windows_values,
     )
+
+    output_dir = output_dir / window
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     plot_all_threshold_diagnostics(diagnostics, output_dir)
 
@@ -450,9 +457,10 @@ def run_preprocessing_pipeline(
     :param min_active_windows: Optional minimum number of active time windows.
     :return: None.
     """
-    output_dir = output_dir / window
-    output_dir.mkdir(parents=True, exist_ok=True)
     edges = load_stackoverflow_edges(raw_file_path)
+    if edges.empty:
+        raise ValueError("raw edge data is empty")
+
     edges = add_datetime_column(edges)
     edges = add_time_window_column(edges, window)
     active_users = get_active_users(
@@ -460,6 +468,9 @@ def run_preprocessing_pipeline(
         min_total_activity=min_total_activity,
         min_active_windows=min_active_windows,
     )
+    if active_users.empty:
+        raise ValueError("no active users remain after applying preprocessing filters")
+
     filtered_edges = filter_edges_to_active_sources(edges, active_users)
     activity_long = aggregate_activity_long(filtered_edges)
     all_time_windows = range(int(edges[TIME_WINDOW_COL].min()), int(edges[TIME_WINDOW_COL].max()) + 1)
@@ -471,6 +482,9 @@ def run_preprocessing_pipeline(
     suffix = f"min_activity_{min_total_activity}"
     if min_active_windows is not None:
         suffix += f"_min_windows_{min_active_windows}"
+
+    output_dir = output_dir / window
+
     save_dataframe(filtered_edges, output_dir / f"filtered_edges_{suffix}.csv")
     save_dataframe(activity_long, output_dir / f"activity_long_{suffix}.csv")
     save_dataframe(activity_matrix, output_dir / f"activity_matrix_{suffix}.csv", save_index=True)
