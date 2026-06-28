@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -43,11 +43,11 @@ def plot_histogram(
     title: str,
     xlabel: str,
     ylabel: str,
-    output_path: Path | None = None,
+    output_path: Optional[Path] = None,
     bins: int = 50,
     log_x: bool = False,
     log_y: bool = False,
-    legend_items: dict[str, Any] | None = None,
+    legend_items: Optional[dict[str, Any]] = None,
 ) -> None:
     """
     Plot a histogram of a numeric series.

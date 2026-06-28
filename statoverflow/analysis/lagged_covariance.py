@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -355,7 +355,7 @@ def plot_histogram(
     title: str,
     save_path: Path,
     y_log: bool = False,
-    common_bins: np.ndarray | None = None,
+    common_bins: Optional[np.ndarray] = None,
 ) -> None:
     """
     Plot edge and non-edge lagged statistic histograms.
