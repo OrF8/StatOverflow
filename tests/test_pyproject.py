@@ -76,9 +76,7 @@ EXPECTED_AUTHORS = [
         "email": "noam.kimhi@mail.huji.ac.il",
     },
 ]
-EXPECTED_LICENSE = {
-    "file": "LICENSE"
-}
+EXPECTED_LICENSE = {"file": "LICENSE"}
 
 
 def load_pyproject():
@@ -140,9 +138,10 @@ class PyprojectMetadataTests(unittest.TestCase):
         self.assertTrue((REPO_ROOT / project["readme"]).is_file())
         self.assertEqual(project["requires-python"], ">=3.9")
         self.assertEqual(project["authors"], EXPECTED_AUTHORS)
-        self.assertEqual(project["license"], EXPECTED_LICENSE)
+        self.assertEqual(project["license"], "MIT")
+        self.assertEqual(project["license-files"], ["LICENSE"])
+        self.assertTrue((REPO_ROOT / "LICENSE").is_file())
         self.assertIn("Private :: Do Not Upload", project["classifiers"])
-        self.assertIn("License :: OSI Approved :: MIT License", project["classifiers"])
         self.assertFalse(DEFERRED_PROJECT_FIELDS & project.keys())
 
     def test_runtime_dependency_names(self):
