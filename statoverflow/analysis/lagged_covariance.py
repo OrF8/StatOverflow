@@ -33,9 +33,6 @@ from statoverflow.config import (
     W_STATIC_EDGES_FILE,
 )
 
-random.seed(DEFAULT_SEED)
-np.random.seed(DEFAULT_SEED)
-
 EDGE_VALS_KEY: Final[str] = "edge_vals"
 NON_EDGE_VALS_KEY: Final[str] = "non_edge_vals"
 N_BINS_KEY: Final[str] = "n_bins"
@@ -169,6 +166,7 @@ def sample_non_edge_pairs(
     users: list[int],
     edge_set: set[tuple[int, int]],
     num_pairs: int,
+    rng: Optional[random.Random] = None,
 ) -> list[tuple[int, int]]:
     """
     Randomly sample directed non-edge user pairs.
@@ -176,6 +174,8 @@ def sample_non_edge_pairs(
     :param users: User IDs to sample from.
     :param edge_set: Observed directed edge pairs to reject.
     :param num_pairs: Number of unique non-edge pairs to return.
+    :param rng: Optional Python RNG controlling rejection sampling. When
+        omitted, a fresh ``DEFAULT_SEED`` generator is used.
     :return: A list of sampled ``(u, v)`` pairs where ``u != v`` and the pair is
         absent from ``edge_set``.
     """
@@ -190,11 +190,14 @@ def sample_non_edge_pairs(
             f"available {available_non_edges}"
         )
 
+    if rng is None:
+        rng = random.Random(DEFAULT_SEED)
+
     sampled = set()
     total_users = len(users)
     while len(sampled) < num_pairs:
-        u = users[random.randrange(total_users)]
-        v = users[random.randrange(total_users)]
+        u = users[rng.randrange(total_users)]
+        v = users[rng.randrange(total_users)]
         if u == v or (u, v) in edge_set:
             continue
         sampled.add((u, v))
@@ -207,6 +210,7 @@ def run_lagged_covariance_analysis(
     static_edges_file: Path,
     source_col: str,
     dest_col: str,
+    rng: Optional[random.Random] = None,
 ) -> tuple[np.ndarray, np.ndarray, list[tuple[int, int]], pd.DataFrame]:
     """
     Run the lagged covariance analysis and save CSV outputs.
@@ -216,9 +220,14 @@ def run_lagged_covariance_analysis(
     :param static_edges_file: Path to the static edges CSV.
     :param source_col: Column name for edge source user IDs.
     :param dest_col: Column name for edge destination user IDs.
+    :param rng: Optional Python RNG for non-edge sampling. When omitted, a
+        fresh ``DEFAULT_SEED`` generator is used.
     :return: Tuple of edge covariance array, sampled non-edge covariance array,
         retained edge pairs, and the loaded activity matrix.
     """
+    if rng is None:
+        rng = random.Random(DEFAULT_SEED)
+
     # Load preprocessed data.
     activity_matrix = pd.read_csv(activity_matrix_file, index_col=0)
     activity_matrix.index = activity_matrix.index.astype(int)
@@ -246,7 +255,7 @@ def run_lagged_covariance_analysis(
     # Sample non-edge baseline.
     edge_set = set(edge_pairs)
     all_users = list(valid_users)
-    non_edge_pairs = sample_non_edge_pairs(all_users, edge_set, len(edge_pairs))
+    non_edge_pairs = sample_non_edge_pairs(all_users, edge_set, len(edge_pairs), rng=rng)
     non_edge_covs = compute_lagged_covariances(activity_matrix, non_edge_pairs)
 
     # Ensure the analysis output directory exists.
@@ -274,6 +283,7 @@ def run_lagged_correlation_analysis(
     static_edges_file: Path,
     source_col: str,
     dest_col: str,
+    rng: Optional[random.Random] = None,
 ) -> tuple[np.ndarray, np.ndarray, list[tuple[int, int]], pd.DataFrame]:
     """
     Run the lagged correlation analysis and save CSV outputs.
@@ -283,9 +293,14 @@ def run_lagged_correlation_analysis(
     :param static_edges_file: Path to the static edges CSV.
     :param source_col: Column name for edge source user IDs.
     :param dest_col: Column name for edge destination user IDs.
+    :param rng: Optional Python RNG for non-edge sampling. When omitted, a
+        fresh ``DEFAULT_SEED`` generator is used.
     :return: Tuple of edge correlation array, sampled non-edge correlation array,
         retained edge pairs, and the loaded activity matrix.
     """
+    if rng is None:
+        rng = random.Random(DEFAULT_SEED)
+
     # Load preprocessed data.
     activity_matrix = pd.read_csv(activity_matrix_file, index_col=0)
     activity_matrix.index = activity_matrix.index.astype(int)
@@ -313,7 +328,7 @@ def run_lagged_correlation_analysis(
     # Sample non-edge baseline.
     edge_set = set(edge_pairs)
     all_users = list(valid_users)
-    non_edge_pairs = sample_non_edge_pairs(all_users, edge_set, len(edge_pairs))
+    non_edge_pairs = sample_non_edge_pairs(all_users, edge_set, len(edge_pairs), rng=rng)
     non_edge_corrs = compute_lagged_correlations(activity_matrix, non_edge_pairs)
 
     # Ensure the analysis output directory exists.
@@ -429,6 +444,7 @@ def run_analysis_pipeline(
     source_col: str = SOURCE_COL,
     dest_col: str = DEST_COL,
     window_string: str = WEEK_WINDOW.lower(),
+    rng: Optional[random.Random] = None,
 ) -> dict[str, Any]:
     """
     Run lagged covariance analysis, write summary outputs, and create plots.
@@ -439,16 +455,23 @@ def run_analysis_pipeline(
     :param source_col: Column name for source user IDs in the edge list.
     :param dest_col: Column name for destination user IDs in the edge list.
     :param window_string: Lowercase time-window string for labels.
+    :param rng: Optional Python RNG for non-edge sampling. When omitted, a
+        fresh ``DEFAULT_SEED`` generator is used. Supplying the same generator
+        across calls intentionally continues one deterministic stream.
     :return: Dictionary of notebook output values, including edge/non-edge plot
         values, bin count, histogram label, mean-activity products, edge
         covariances, and finite mask.
     """
+    if rng is None:
+        rng = random.Random(DEFAULT_SEED)
+
     edge_covs, non_edge_covs, edge_pairs, activity_matrix = run_lagged_covariance_analysis(
         analysis_root,
         activity_matrix_file,
         static_edges_file,
         source_col,
         dest_col,
+        rng=rng,
     )
 
     # Drop NaN values for plotting.
@@ -523,6 +546,7 @@ def run_analysis_pipeline_corr(
     source_col: str = SOURCE_COL,
     dest_col: str = DEST_COL,
     window_string: str = WEEK_WINDOW.lower(),
+    rng: Optional[random.Random] = None,
 ) -> dict[str, Any]:
     """
     Run lagged correlation analysis, write summary outputs, and create histograms.
@@ -533,15 +557,22 @@ def run_analysis_pipeline_corr(
     :param source_col: Column name for source user IDs in the edge list.
     :param dest_col: Column name for destination user IDs in the edge list.
     :param window_string: Lowercase time-window string for labels.
+    :param rng: Optional Python RNG for non-edge sampling. When omitted, a
+        fresh ``DEFAULT_SEED`` generator is used. Supplying the same generator
+        across calls intentionally continues one deterministic stream.
     :return: Dictionary of notebook output values. The correlation array is
         intentionally stored under ``EDGE_COVS_KEY`` to preserve notebook behavior.
     """
+    if rng is None:
+        rng = random.Random(DEFAULT_SEED)
+
     edge_covs, non_edge_covs, edge_pairs, activity_matrix = run_lagged_correlation_analysis(
         analysis_root,
         activity_matrix_file,
         static_edges_file,
         source_col,
         dest_col,
+        rng=rng,
     )
 
     # Preserve currently unused locals from the notebook implementation.
@@ -601,13 +632,21 @@ def run_analysis_pipeline_corr(
     }
 
 
-def run_pipeline_time_window(window: str, is_corr: bool = False) -> dict[str, Any]:
+def run_pipeline_time_window(
+    window: str,
+    is_corr: bool = False,
+    rng: Optional[random.Random] = None,
+) -> dict[str, Any]:
     """
     Run the lagged analysis pipeline for a configured time window.
 
     :param window: Time window to run, using ``DAY_WINDOW`` for daily and any
         other value for weekly behavior.
     :param is_corr: Whether to run the correlation analysis instead of covariance.
+    :param rng: Optional Python RNG for non-edge sampling. When omitted, the
+        selected pipeline creates a fresh ``DEFAULT_SEED`` generator. Supplying
+        the same generator across calls intentionally continues one deterministic
+        stream.
     :return: Dictionary returned by the selected pipeline.
     """
     if window == DAY_WINDOW:
@@ -623,6 +662,7 @@ def run_pipeline_time_window(window: str, is_corr: bool = False) -> dict[str, An
             activity_matrix_file=activity_matrix_file,
             static_edges_file=static_edges_file,
             window_string=window.lower(),
+            rng=rng,
         )
         if is_corr is False
         else run_analysis_pipeline_corr(
@@ -630,6 +670,7 @@ def run_pipeline_time_window(window: str, is_corr: bool = False) -> dict[str, An
             activity_matrix_file=activity_matrix_file,
             static_edges_file=static_edges_file,
             window_string=window.lower(),
+            rng=rng,
         )
     )
 

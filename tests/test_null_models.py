@@ -80,10 +80,8 @@ class NullModelTests(unittest.TestCase):
     def test_sample_non_edge_pair_is_valid_and_deterministic(self) -> None:
         users = [1, 2, 3, 4]
         edge_set = {(1, 2), (2, 3), (3, 4)}
-        random.seed(nm.SEED)
-        first = nm.sample_non_edge_pair(users, edge_set)
-        random.seed(nm.SEED)
-        second = nm.sample_non_edge_pair(users, edge_set)
+        first = nm.sample_non_edge_pair(users, edge_set, rng=random.Random(nm.SEED))
+        second = nm.sample_non_edge_pair(users, edge_set, rng=random.Random(nm.SEED))
 
         self.assertEqual(first, second)
         self.assertIn(first[0], users)
@@ -100,9 +98,7 @@ class NullModelTests(unittest.TestCase):
             nm.sample_non_edge_pair([1, 2, 3], saturated)
 
     def test_sample_non_edge_pair_feasible_request_preserves_seeded_snapshot(self) -> None:
-        random.seed(nm.SEED)
-
-        self.assertEqual((1, 3), nm.sample_non_edge_pair([1, 2, 3, 4], {(1, 2), (2, 3), (3, 4)}))
+        self.assertEqual((1, 3), nm.sample_non_edge_pair([1, 2, 3, 4], {(1, 2), (2, 3), (3, 4)}, rng=random.Random(nm.SEED)))
 
     def test_activity_matched_non_edge_pairs_matching_fallback_and_immutability(self) -> None:
         edge_pairs = [(1, 2), (3, 4), (1, 4), (3, 2)]
@@ -111,8 +107,8 @@ class NullModelTests(unittest.TestCase):
         original_means = user_means.copy()
         edge_set = set(edge_pairs)
 
-        random.seed(nm.SEED)
-        matched = nm.activity_matched_non_edge_pairs(edge_pairs, user_means, edge_set, bins=2, max_attempts=100)
+        rng = random.Random(nm.SEED)
+        matched = nm.activity_matched_non_edge_pairs(edge_pairs, user_means, edge_set, bins=2, max_attempts=100, rng=rng)
 
         self.assertEqual(len(matched), len(edge_pairs))
         self.assertEqual(len(set(matched)), len(matched))
@@ -128,6 +124,7 @@ class NullModelTests(unittest.TestCase):
         fallback_edges = [(1, 2)]
         fallback_set = {(1, 2), (2, 1), (1, 3), (3, 1)}
         fallback_means = pd.Series({1: 1.0, 2: 2.0, 3: 3.0, 4: 4.0})
+        fallback_rng = random.Random(nm.SEED)
         with patch.object(nm, "sample_non_edge_pair", return_value=(2, 4)) as sampler:
             fallback = nm.activity_matched_non_edge_pairs(
                 fallback_edges,
@@ -135,20 +132,22 @@ class NullModelTests(unittest.TestCase):
                 fallback_set,
                 bins=4,
                 max_attempts=1,
+                rng=fallback_rng,
             )
         self.assertEqual(fallback, [(2, 4)])
         sampler.assert_called()
+        self.assertIs(sampler.call_args.kwargs["rng"], fallback_rng)
         self.assertEqual(edge_pairs, original_edges)
         pd.testing.assert_series_equal(user_means, original_means)
 
     def test_activity_matched_empty_input_returns_empty_without_random_draw(self) -> None:
-        random.seed(nm.SEED)
-        state = random.getstate()
+        rng = random.Random(nm.SEED)
+        state = rng.getstate()
 
-        result = nm.activity_matched_non_edge_pairs([], pd.Series({1: 1.0, 2: 2.0}), set(), bins=2)
+        result = nm.activity_matched_non_edge_pairs([], pd.Series({1: 1.0, 2: 2.0}), set(), bins=2, rng=rng)
 
         self.assertEqual([], result)
-        self.assertEqual(state, random.getstate())
+        self.assertEqual(state, rng.getstate())
 
     def test_activity_matched_rejects_request_exceeding_available_non_edges(self) -> None:
         with self.assertRaisesRegex(ValueError, "insufficient directed non-edges"):
@@ -162,7 +161,7 @@ class NullModelTests(unittest.TestCase):
     def test_activity_matched_fallback_excludes_used_pairs_and_terminates(self) -> None:
         users = pd.Series({1: 1.0, 2: 2.0, 3: 3.0})
         edge_set = {(1, 2), (2, 1), (1, 3), (3, 1)}
-        random.seed(nm.SEED)
+        rng = random.Random(nm.SEED)
 
         result = nm.activity_matched_non_edge_pairs(
             [(1, 2), (1, 2)],
@@ -170,6 +169,7 @@ class NullModelTests(unittest.TestCase):
             edge_set,
             bins=3,
             max_attempts=0,
+            rng=rng,
         )
 
         self.assertEqual(2, len(result))
@@ -177,14 +177,13 @@ class NullModelTests(unittest.TestCase):
         self.assertTrue(set(result) <= {(2, 3), (3, 2)})
 
     def test_activity_matched_valid_output_preserves_seeded_snapshot(self) -> None:
-        random.seed(nm.SEED)
-
         result = nm.activity_matched_non_edge_pairs(
             [(1, 2), (3, 4), (1, 4), (3, 2)],
             pd.Series({1: 10.0, 2: 20.0, 3: 30.0, 4: 40.0, 5: 15.0, 6: 35.0}),
             {(1, 2), (3, 4), (1, 4), (3, 2)},
             bins=2,
             max_attempts=100,
+            rng=random.Random(nm.SEED),
         )
 
         self.assertEqual([(5, 2), (6, 3), (5, 3), (4, 1)], result)
@@ -193,10 +192,8 @@ class NullModelTests(unittest.TestCase):
         activity = pd.DataFrame([[1, 2, 3, 4], [10, 20, 30, 40], [5, 6, 7, 8]], index=[101, 102, 103])  # type: ignore
         original = activity.copy(deep=True)
 
-        random.seed(nm.SEED)
-        shuffled = nm.shuffle_activity_matrix(activity)
-        random.seed(nm.SEED)
-        shuffled_again = nm.shuffle_activity_matrix(activity)
+        shuffled = nm.shuffle_activity_matrix(activity, rng=random.Random(nm.SEED))
+        shuffled_again = nm.shuffle_activity_matrix(activity, rng=random.Random(nm.SEED))
 
         self.assertEqual(list(shuffled.index), list(activity.index))
         self.assertEqual(list(shuffled.columns), list(activity.columns))
@@ -206,6 +203,39 @@ class NullModelTests(unittest.TestCase):
         self.assertFalse(shuffled.loc[101].equals(shuffled.loc[102]))
         pd.testing.assert_frame_equal(shuffled, shuffled_again)
         pd.testing.assert_frame_equal(activity, original)
+
+    def test_helpers_use_explicit_rng_defaults_and_preserve_global_states(self) -> None:
+        users = [1, 2, 3, 4]
+        edge_set = {(1, 2), (2, 3), (3, 4)}
+        self.assertEqual(nm.sample_non_edge_pair(users, edge_set), nm.sample_non_edge_pair(users, edge_set))
+        self.assertNotEqual(
+            nm.sample_non_edge_pair(users, edge_set, rng=random.Random(nm.SEED)),
+            nm.sample_non_edge_pair(users, edge_set, rng=random.Random(nm.SEED + 1)),
+        )
+
+        rng = random.Random(nm.SEED)
+        before = rng.getstate()
+        nm.sample_non_edge_pair(users, edge_set, rng=rng)
+        self.assertNotEqual(before, rng.getstate())
+
+        random.seed(8675309)
+        np.random.seed(314159)
+        py_state = random.getstate()
+        np_state = np.random.get_state()
+        nm.activity_matched_non_edge_pairs(
+            [(1, 2), (3, 4), (1, 4), (3, 2)],
+            pd.Series({1: 10.0, 2: 20.0, 3: 30.0, 4: 40.0, 5: 15.0, 6: 35.0}),
+            {(1, 2), (3, 4), (1, 4), (3, 2)},
+            bins=2,
+            max_attempts=100,
+            rng=random.Random(nm.SEED),
+        )
+        nm.shuffle_activity_matrix(pd.DataFrame([[1, 2, 3], [4, 5, 6]]), rng=random.Random(nm.SEED))
+        self.assertEqual(py_state, random.getstate())
+        after_np_state = np.random.get_state()
+        self.assertEqual(np_state[0], after_np_state[0])
+        self.assertTrue(np.array_equal(np_state[1], after_np_state[1]))
+        self.assertEqual(np_state[2:], after_np_state[2:])
 
     def test_compute_summary_stats_values_nan_and_key_order(self) -> None:
         values = np.array([1.0, 2.0, 3.0, 0.0, -1.0])
@@ -236,8 +266,6 @@ class NullModelTests(unittest.TestCase):
     def test_activity_matched_analysis_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root, activity_file, edges_file = self._write_synthetic_inputs(Path(tmpdir))
-            random.seed(nm.SEED)
-            np.random.seed(nm.SEED)
             with patch.object(nm.plt, "show"), patch.object(nm, "trange", side_effect=lambda n, desc=None: range(n)):
                 nm.run_activity_matched_analysis(
                     root / "activity_matched_non_edges",
@@ -249,6 +277,7 @@ class NullModelTests(unittest.TestCase):
                     bins=2,
                     replicates=2,
                     subset_fraction=0.5,
+                    seed=nm.SEED,
                 )
             out_dir = root / "activity_matched_non_edges" / "W"
             self._assert_files(out_dir, "activity_matched")
@@ -257,6 +286,57 @@ class NullModelTests(unittest.TestCase):
                 out_dir / "activity_matched_aggregated_summary.csv",
                 ["metric", "edge_mean", "null_mean", "p_value_null_greater_equal"],
             )
+
+    def test_activity_matched_replicates_use_local_rngs_and_legacy_choice_args(self) -> None:
+        original_random = random.Random
+        original_random_state = np.random.RandomState
+        py_seeds = []
+        np_seeds = []
+        choice_calls = []
+
+        class RecordingRandomState:
+            def __init__(self, seed: int) -> None:
+                np_seeds.append(seed)
+                self._delegate = original_random_state(seed)
+
+            def choice(self, *args, **kwargs):
+                choice_calls.append((args, kwargs))
+                return self._delegate.choice(*args, **kwargs)
+
+        def recording_random(seed: int) -> random.Random:
+            py_seeds.append(seed)
+            return original_random(seed)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root, activity_file, edges_file = self._write_synthetic_inputs(Path(tmpdir))
+            with (
+                patch.object(nm.plt, "show"),
+                patch.object(nm, "trange", side_effect=lambda n, desc=None: range(n)),
+                patch.object(nm.random, "Random", side_effect=recording_random),
+                patch.object(nm.np.random, "RandomState", side_effect=RecordingRandomState),
+            ):
+                nm.run_activity_matched_analysis(
+                    root / "activity_matched_non_edges",
+                    activity_file,
+                    edges_file,
+                    SOURCE_COL,
+                    DEST_COL,
+                    "w",
+                    bins=2,
+                    replicates=2,
+                    subset_fraction=0.5,
+                    seed=100,
+                )
+
+        self.assertEqual(py_seeds, [100, 101])
+        self.assertEqual(np_seeds, [100, 101])
+        self.assertEqual(
+            choice_calls,
+            [
+                ((6,), {"size": 3, "replace": False}),
+                ((6,), {"size": 3, "replace": False}),
+            ],
+        )
 
     def test_rewired_analysis_outputs_and_swap_call(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -275,6 +355,7 @@ class NullModelTests(unittest.TestCase):
                     "w",
                     replicates=2,
                     subset_fraction=0.5,
+                    seed=nm.SEED,
                 )
             out_dir = root / "degree_preserving_rewired" / "W"
             self._assert_files(out_dir, "rewired")
@@ -302,6 +383,7 @@ class NullModelTests(unittest.TestCase):
                     "w",
                     replicates=2,
                     subset_fraction=0.5,
+                    seed=nm.SEED + 7,
                 )
 
         self.assertEqual(swap.call_count, 1)
@@ -310,7 +392,7 @@ class NullModelTests(unittest.TestCase):
         expected_swaps = max(1, int(6 * NULL_MODEL_REWIRE_SWAP_FRACTION))
         self.assertEqual(swap.call_args.kwargs["nswap"], expected_swaps)
         self.assertEqual(swap.call_args.kwargs["max_tries"], expected_swaps * 10)
-        self.assertEqual(swap.call_args.kwargs["seed"], nm.SEED)
+        self.assertEqual(swap.call_args.kwargs["seed"], nm.SEED + 7)
 
     def test_time_shuffled_analysis_outputs_and_preserves_input_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -326,6 +408,7 @@ class NullModelTests(unittest.TestCase):
                     "w",
                     replicates=2,
                     subset_fraction=0.5,
+                    seed=nm.SEED,
                 )
             self.assertEqual(activity_file.read_bytes(), before)
             out_dir = root / "time_shuffled_activity" / "W"
@@ -354,7 +437,7 @@ class NullModelTests(unittest.TestCase):
                     ],
                 ),
             ):
-                nm.run_activity_matched_analysis(root / "activity", activity_file, edges_file, "src", "dst", "w", replicates=2, subset_fraction=0.5)
+                nm.run_activity_matched_analysis(root / "activity", activity_file, edges_file, "src", "dst", "w", replicates=2, subset_fraction=0.5, seed=nm.SEED)
             agg = pd.read_csv(root / "activity" / "W" / "activity_matched_aggregated_summary.csv")
             self.assertEqual(float(agg.loc[agg["metric"] == "mean", "p_value_null_greater_equal"].iloc[0]), 2 / 3)
 
@@ -371,7 +454,7 @@ class NullModelTests(unittest.TestCase):
                     side_effect=[np.array([1.0]), np.array([2.0]), np.array([3.0]), np.array([1.0])],
                 ),
             ):
-                nm.run_rewired_analysis(root / "rewired", activity_file, edges_file, "src", "dst", "w", replicates=2, subset_fraction=0.5)
+                nm.run_rewired_analysis(root / "rewired", activity_file, edges_file, "src", "dst", "w", replicates=2, subset_fraction=0.5, seed=nm.SEED)
             agg = pd.read_csv(root / "rewired" / "W" / "rewired_aggregated_summary.csv")
             self.assertEqual(float(agg.loc[agg["metric"] == "mean", "p_value_rewired_greater_equal"].iloc[0]), 2 / 3)
 
@@ -387,7 +470,7 @@ class NullModelTests(unittest.TestCase):
                     side_effect=[np.array([1.0]), np.array([2.0]), np.array([3.0]), np.array([1.0])],
                 ),
             ):
-                nm.run_time_shuffled_analysis(root / "time", activity_file, edges_file, "src", "dst", "w", replicates=2, subset_fraction=0.5)
+                nm.run_time_shuffled_analysis(root / "time", activity_file, edges_file, "src", "dst", "w", replicates=2, subset_fraction=0.5, seed=nm.SEED)
             agg = pd.read_csv(root / "time" / "W" / "time_shuffled_aggregated_summary.csv")
             self.assertEqual(float(agg.loc[agg["metric"] == "mean", "p_value_shuffled_greater_equal"].iloc[0]), 2 / 3)
 
@@ -466,7 +549,7 @@ class NullModelTests(unittest.TestCase):
             patch.object(nm, "run_rewired_analysis", side_effect=record("rewired")),
             patch.object(nm, "run_time_shuffled_analysis", side_effect=record("time")),
         ):
-            nm.run_null_models_analysis_pipeline("w", activity_file, edges_file, "source", "dest")
+            nm.run_null_models_analysis_pipeline("w", activity_file, edges_file, "source", "dest", seed=123)
 
         self.assertEqual([name for name, _ in calls], ["activity", "rewired", "time"])
         self.assertEqual(calls[0][1]["analysis_dir"], ANALYSIS_ACTIVITY_MATCHED_DIR)
@@ -478,19 +561,20 @@ class NullModelTests(unittest.TestCase):
             self.assertEqual(kwargs["source_col"], "source")
             self.assertEqual(kwargs["dest_col"], "dest")
             self.assertEqual(kwargs["window_string"], "w")
+            self.assertEqual(kwargs["seed"], 123)
 
     def test_window_dispatch_weekly_daily_and_fallback(self) -> None:
         with patch.object(nm, "run_null_models_analysis_pipeline") as pipeline:
             nm.run_null_models_pipeline_time_window(WEEK_WINDOW)
-            nm.run_null_models_pipeline_time_window(DAY_WINDOW)
-            nm.run_null_models_pipeline_time_window("Z")
+            nm.run_null_models_pipeline_time_window(DAY_WINDOW, seed=123)
+            nm.run_null_models_pipeline_time_window("Z", seed=456)
 
         self.assertEqual(
             pipeline.call_args_list,
             [
-                call(WEEK_WINDOW.lower(), W_ACTIVITY_MATRIX_FILE, W_STATIC_EDGES_FILE, SOURCE_COL, DEST_COL),
-                call(DAY_WINDOW.lower(), D_ACTIVITY_MATRIX_FILE, D_STATIC_EDGES_FILE, SOURCE_COL, DEST_COL),
-                call("z", W_ACTIVITY_MATRIX_FILE, W_STATIC_EDGES_FILE, SOURCE_COL, DEST_COL),
+                call(WEEK_WINDOW.lower(), W_ACTIVITY_MATRIX_FILE, W_STATIC_EDGES_FILE, SOURCE_COL, DEST_COL, seed=nm.SEED),
+                call(DAY_WINDOW.lower(), D_ACTIVITY_MATRIX_FILE, D_STATIC_EDGES_FILE, SOURCE_COL, DEST_COL, seed=123),
+                call("z", W_ACTIVITY_MATRIX_FILE, W_STATIC_EDGES_FILE, SOURCE_COL, DEST_COL, seed=456),
             ],
         )
 

@@ -1,6 +1,7 @@
 import ast
 import hashlib
 import json
+import random
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +16,7 @@ import pandas as pd
 from pandas.testing import assert_frame_equal, assert_series_equal
 
 from statoverflow.config import (
+    DEFAULT_SEED,
     D_ACTIVITY_MATRIX_FILE,
     D_STATIC_EDGES_FILE,
     WEEK_WINDOW,
@@ -435,6 +437,35 @@ class InverseProblemTestCase(unittest.TestCase):
         self.assertEqual(matrix.shape, shuffled_a.shape)
         self.assertEqual(np.float32, shuffled_a.to_numpy().dtype)
         assert_frame_equal(matrix, original)
+
+    def test_independent_row_shuffling_preserves_default_seed_snapshot_and_global_states(self) -> None:
+        matrix = self.synthetic_activity().astype(np.float32)
+        expected = pd.DataFrame(
+            [
+                [6.0, 3.0, 15.0, 10.0, 0.0, 1.0],
+                [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+                [2.0, 1.0, 4.0, 9.0, 5.0, 3.0],
+                [8.0, 7.0, 6.0, 4.0, 7.0, 3.0],
+                [2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+                [3.0, 4.0, 2.0, 0.0, 5.0, 1.0],
+            ],
+            index=matrix.index,
+            columns=matrix.columns,
+            dtype=np.float32,
+        )
+
+        random.seed(8675309)
+        np.random.seed(314159)
+        py_state = random.getstate()
+        np_state = np.random.get_state()
+        shuffled = ip.shuffle_rows_independently(matrix, seed=DEFAULT_SEED)
+
+        assert_frame_equal(shuffled, expected)
+        self.assertEqual(py_state, random.getstate())
+        after_np_state = np.random.get_state()
+        self.assertEqual(np_state[0], after_np_state[0])
+        self.assertTrue(np.array_equal(np_state[1], after_np_state[1]))
+        self.assertEqual(np_state[2:], after_np_state[2:])
 
     def test_covariance_inverse_pipeline(self) -> None:
         activity = self.synthetic_activity()
