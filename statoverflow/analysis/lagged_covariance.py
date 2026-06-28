@@ -151,6 +151,20 @@ def compute_lagged_correlations(
     return np.asarray(correlations)
 
 
+def _count_available_directed_non_edges(
+    users: list[int],
+    edge_set: set[tuple[int, int]],
+) -> int:
+    unique_users = set(users)
+    possible_directed_pairs = len(unique_users) * (len(unique_users) - 1)
+    occupied = {
+        (src, dst)
+        for src, dst in edge_set
+        if src in unique_users and dst in unique_users and src != dst
+    }
+    return possible_directed_pairs - len(occupied)
+
+
 def sample_non_edge_pairs(
     users: list[int],
     edge_set: set[tuple[int, int]],
@@ -165,6 +179,17 @@ def sample_non_edge_pairs(
     :return: A list of sampled ``(u, v)`` pairs where ``u != v`` and the pair is
         absent from ``edge_set``.
     """
+    if num_pairs < 0:
+        raise ValueError("num_pairs must be non-negative")
+    if num_pairs == 0:
+        return []
+    available_non_edges = _count_available_directed_non_edges(users, edge_set)
+    if num_pairs > available_non_edges:
+        raise ValueError(
+            f"insufficient directed non-edges available: requested {num_pairs}, "
+            f"available {available_non_edges}"
+        )
+
     sampled = set()
     total_users = len(users)
     while len(sampled) < num_pairs:
@@ -194,13 +219,15 @@ def run_lagged_covariance_analysis(
     :return: Tuple of edge covariance array, sampled non-edge covariance array,
         retained edge pairs, and the loaded activity matrix.
     """
-    # Ensure the analysis output directory exists.
-    analysis_root.mkdir(parents=True, exist_ok=True)
-
     # Load preprocessed data.
     activity_matrix = pd.read_csv(activity_matrix_file, index_col=0)
     activity_matrix.index = activity_matrix.index.astype(int)
     static_edges = pd.read_csv(static_edges_file)
+
+    if activity_matrix.shape[0] < 2:
+        raise ValueError("lagged covariance analysis requires at least two users")
+    if activity_matrix.shape[1] < 2:
+        raise ValueError("lagged covariance analysis requires at least two time windows")
 
     # Filter edges to users present in the activity matrix.
     valid_users = set(activity_matrix.index)
@@ -212,6 +239,8 @@ def run_lagged_covariance_analysis(
     edge_pairs = list(
         zip(filtered_edges[source_col].astype(int), filtered_edges[dest_col].astype(int))
     )
+    if not edge_pairs:
+        raise ValueError("no observed edges remain after filtering to activity-matrix users")
     edge_covs = compute_lagged_covariances(activity_matrix, edge_pairs)
 
     # Sample non-edge baseline.
@@ -219,6 +248,9 @@ def run_lagged_covariance_analysis(
     all_users = list(valid_users)
     non_edge_pairs = sample_non_edge_pairs(all_users, edge_set, len(edge_pairs))
     non_edge_covs = compute_lagged_covariances(activity_matrix, non_edge_pairs)
+
+    # Ensure the analysis output directory exists.
+    analysis_root.mkdir(parents=True, exist_ok=True)
 
     # Save results.
     results = pd.DataFrame(
@@ -254,13 +286,15 @@ def run_lagged_correlation_analysis(
     :return: Tuple of edge correlation array, sampled non-edge correlation array,
         retained edge pairs, and the loaded activity matrix.
     """
-    # Ensure the analysis output directory exists.
-    analysis_root.mkdir(parents=True, exist_ok=True)
-
     # Load preprocessed data.
     activity_matrix = pd.read_csv(activity_matrix_file, index_col=0)
     activity_matrix.index = activity_matrix.index.astype(int)
     static_edges = pd.read_csv(static_edges_file)
+
+    if activity_matrix.shape[0] < 2:
+        raise ValueError("lagged correlation analysis requires at least two users")
+    if activity_matrix.shape[1] < 3:
+        raise ValueError("lagged correlation analysis requires at least three time windows")
 
     # Filter edges to users present in the activity matrix.
     valid_users = set(activity_matrix.index)
@@ -272,6 +306,8 @@ def run_lagged_correlation_analysis(
     edge_pairs = list(
         zip(filtered_edges[source_col].astype(int), filtered_edges[dest_col].astype(int))
     )
+    if not edge_pairs:
+        raise ValueError("no observed edges remain after filtering to activity-matrix users")
     edge_corrs = compute_lagged_correlations(activity_matrix, edge_pairs)
 
     # Sample non-edge baseline.
@@ -279,6 +315,9 @@ def run_lagged_correlation_analysis(
     all_users = list(valid_users)
     non_edge_pairs = sample_non_edge_pairs(all_users, edge_set, len(edge_pairs))
     non_edge_corrs = compute_lagged_correlations(activity_matrix, non_edge_pairs)
+
+    # Ensure the analysis output directory exists.
+    analysis_root.mkdir(parents=True, exist_ok=True)
 
     # Save results.
     results = pd.DataFrame(
@@ -337,7 +376,10 @@ def plot_histogram(
 
     if common_bins is None:
         combined = np.concatenate([edge_vals, non_edge_vals])
-        common_bins = np.linspace(combined.min(), combined.max(), n_bins + 1)
+        finite_combined = combined[np.isfinite(combined)]
+        if len(finite_combined) == 0:
+            raise ValueError("histogram input contains no finite values")
+        common_bins = np.linspace(finite_combined.min(), finite_combined.max(), n_bins + 1)
 
     plt.hist(edge_vals, bins=common_bins, **edge_args)  # type: ignore[arg-type]
     plt.hist(non_edge_vals, bins=common_bins, **non_edge_args)  # type: ignore[arg-type]
@@ -412,6 +454,9 @@ def run_analysis_pipeline(
     # Drop NaN values for plotting.
     edge_vals = edge_covs[~np.isnan(edge_covs)]
     non_edge_vals = non_edge_covs[~np.isnan(non_edge_covs)]
+
+    if len(edge_vals[np.isfinite(edge_vals)]) == 0:
+        raise ValueError("no finite edge covariance values are available for plotting")
 
     # Compute number of bins using Sturges' rule.
     n_bins = int(np.ceil(np.log2(len(edge_vals)) + 1))
@@ -505,6 +550,9 @@ def run_analysis_pipeline_corr(
     # Drop NaN values for plotting.
     edge_vals = edge_covs[~np.isnan(edge_covs)]
     non_edge_vals = non_edge_covs[~np.isnan(non_edge_covs)]
+
+    if len(edge_vals[np.isfinite(edge_vals)]) == 0:
+        raise ValueError("no finite edge correlation values are available for plotting")
 
     # Compute number of bins using Sturges' rule.
     n_bins = int(np.ceil(np.log2(len(edge_vals)) + 1))

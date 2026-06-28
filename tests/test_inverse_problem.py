@@ -215,6 +215,11 @@ class InverseProblemTestCase(unittest.TestCase):
         self.assertTrue(np.isneginf(np.diag(result)).all())
         assert_frame_equal(cleaned, original)
 
+    def test_lagged_covariance_matrix_rejects_one_and_two_time_windows(self) -> None:
+        for columns in [["t0"], ["t0", "t1"]]:
+            with self.assertRaisesRegex(ValueError, "at least three time windows"):
+                ip.compute_lagged_covariance_matrix(pd.DataFrame([[1, 2][: len(columns)], [3, 4][: len(columns)]], columns=columns))
+
     def test_lagged_correlation_matrix(self) -> None:
         cleaned = pd.DataFrame(
             [
@@ -233,6 +238,11 @@ class InverseProblemTestCase(unittest.TestCase):
         self.assertTrue(np.isneginf(np.diag(result)).all())
         self.assertEqual(0.0, result[0, 1])
         assert_frame_equal(cleaned, original)
+
+    def test_lagged_correlation_matrix_rejects_one_and_two_time_windows(self) -> None:
+        for columns in [["t0"], ["t0", "t1"]]:
+            with self.assertRaisesRegex(ValueError, "at least three time windows"):
+                ip.compute_lagged_correlation_matrix(pd.DataFrame([[1, 2][: len(columns)], [3, 4][: len(columns)]], columns=columns))
 
     def test_non_blockwise_top_pairs(self) -> None:
         score_matrix = np.array(
@@ -253,6 +263,24 @@ class InverseProblemTestCase(unittest.TestCase):
         self.assertEqual(6, len(result))
         self.assertEqual(len(result), len({frozenset((r.src, r.dst)) for r in result.itertuples()}))  # type: ignore
         self.assertFalse(any(r.src == r.dst for r in result.itertuples()))  # type: ignore
+
+    def test_top_pair_helpers_return_exact_empty_schema_for_zero_top_k_and_one_user(self) -> None:
+        score_matrix = np.array([[-np.inf, 1.0], [2.0, -np.inf]], dtype=np.float32)
+        users = [10, 20]
+        node_scores = pd.Series([1.0, 2.0], index=users)
+
+        results = [
+            ip.get_top_scoring_undirected_pairs(score_matrix, users, top_k=0),
+            ip.get_top_scoring_undirected_pairs_blockwise(score_matrix, users, top_k=0, block_size=1),
+            ip.get_top_pairs_from_node_scores_blockwise(node_scores, top_k=0, block_size=1),
+            ip.get_top_scoring_undirected_pairs(np.array([[-np.inf]], dtype=np.float32), [10], top_k=1),
+            ip.get_top_scoring_undirected_pairs_blockwise(np.array([[-np.inf]], dtype=np.float32), [10], top_k=1),
+            ip.get_top_pairs_from_node_scores_blockwise(pd.Series([1.0], index=[10]), top_k=1),
+        ]
+
+        for result in results:
+            self.assertEqual(["src", "dst", "score"], result.columns.to_list())
+            self.assertTrue(result.empty)
 
     def test_merge_top_k_candidates(self) -> None:
         local_src = np.array([1, 2], dtype=np.int32)
@@ -294,6 +322,22 @@ class InverseProblemTestCase(unittest.TestCase):
         )
         kept = {(int(s), int(d), float(score)) for s, d, score in zip(*above)}
         self.assertEqual({(0, 9, np.float32(0.9)), (5, 6, np.float32(0.3)), (2, 4, np.float32(0.2))}, kept)
+
+    def test_merge_top_k_candidates_zero_preserves_empty_dtypes(self) -> None:
+        src, dst, scores = ip.merge_top_k_candidates(
+            np.array([], dtype=np.int32),
+            np.array([], dtype=np.int32),
+            np.array([], dtype=np.float32),
+            np.array([1, 2], dtype=np.int64),
+            np.array([3, 4], dtype=np.int64),
+            np.array([0.1, 0.2], dtype=np.float64),
+            top_k=0,
+        )
+
+        self.assertEqual(0, len(scores))
+        self.assertEqual(np.int64, src.dtype)
+        self.assertEqual(np.int64, dst.dtype)
+        self.assertEqual(np.float64, scores.dtype)
 
     def test_blockwise_top_pairs(self) -> None:
         users = [1, 2, 3, 4, 5]
@@ -342,6 +386,28 @@ class InverseProblemTestCase(unittest.TestCase):
             }
         )
         assert_frame_equal(result, expected)
+
+    def test_top_k_metrics_edge_case_validation_and_empty_true_edges(self) -> None:
+        scores = pd.DataFrame({"src": [1, 1], "dst": [2, 3], "score": [2.0, 1.0]})
+        empty_edges = pd.DataFrame(columns=["u", "v"])
+
+        with self.assertRaisesRegex(ValueError, "at least two users"):
+            ip.compute_top_k_metrics(scores, empty_edges, n_users=1, top_ks=[1])
+
+        empty_top_ks = ip.compute_top_k_metrics(scores, empty_edges, n_users=3, top_ks=[])
+        self.assertEqual(["K", "Precision@K", "Lift@K", "Edge_Density", "Correct_Edges"], empty_top_ks.columns.to_list())
+        self.assertTrue(empty_top_ks.empty)
+
+        with self.assertRaisesRegex(ValueError, "positive"):
+            ip.compute_top_k_metrics(scores, empty_edges, n_users=3, top_ks=[0])
+
+        with self.assertRaisesRegex(ValueError, "no scored pairs"):
+            ip.compute_top_k_metrics(pd.DataFrame(columns=["src", "dst", "score"]), empty_edges, n_users=3, top_ks=[1])
+
+        result = ip.compute_top_k_metrics(scores, empty_edges, n_users=3, top_ks=[1, 2])
+        self.assertEqual([0.0, 0.0], result["Precision@K"].to_list())
+        self.assertTrue(result["Lift@K"].isna().all())
+        self.assertEqual([0, 0], result["Correct_Edges"].to_list())
 
     def test_user_degrees(self) -> None:
         edges = pd.DataFrame({"u": [1, 2, 2], "v": [2, 3, 4]})
@@ -475,6 +541,40 @@ class InverseProblemTestCase(unittest.TestCase):
 
         assert_frame_equal(activity, activity_original)
         assert_frame_equal(edges, edges_original)
+
+    def test_inverse_pipelines_reject_insufficient_users_windows_and_replicates_without_outputs(self) -> None:
+        one_user = pd.DataFrame([[1, 2, 3]], index=[1], columns=["t0", "t1", "t2"])
+        two_windows = pd.DataFrame([[1, 2], [2, 3]], index=[1, 2], columns=["t0", "t1"])
+        valid_activity = self.synthetic_activity()
+        edges = pd.DataFrame(columns=["u", "v"])
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ip, "ANALYSIS_INVERSE_PROBLEM_DIR", Path(tmp)):
+            root = Path(tmp)
+            for runner in [ip.run_inverse_problem, ip.run_inverse_problem_lagged_correlation, ip.run_time_shuffled_covariance_baseline]:
+                with self.assertRaisesRegex(ValueError, "at least two users"):
+                    runner(one_user, edges, prefix="bad_users")
+                with self.assertRaisesRegex(ValueError, "at least three time windows"):
+                    runner(two_windows, edges, prefix="bad_windows")
+
+            with self.assertRaisesRegex(ValueError, "at least one replicate"):
+                ip.run_time_shuffled_covariance_baseline(valid_activity, edges, prefix="zero_reps", n_replicates=0)
+
+            self.assertEqual([], [path for path in root.iterdir()])
+
+    def test_inverse_activity_and_degree_baselines_reject_insufficient_shape_without_outputs(self) -> None:
+        one_user = pd.DataFrame([[1]], index=[1], columns=["t0"])
+        zero_columns = pd.DataFrame(index=[1, 2])
+        edges = pd.DataFrame(columns=["u", "v"])
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ip, "ANALYSIS_INVERSE_PROBLEM_DIR", Path(tmp)):
+            root = Path(tmp)
+            for runner in [ip.run_activity_baseline_inverse_problem, ip.run_degree_baseline_inverse_problem]:
+                with self.assertRaisesRegex(ValueError, "at least two users"):
+                    runner(one_user, edges, prefix="bad_users")
+                with self.assertRaisesRegex(ValueError, "at least one activity-matrix column"):
+                    runner(zero_columns, edges, prefix="bad_columns")
+
+            self.assertEqual([], [path for path in root.iterdir()])
 
     def test_covariance_window_dispatch(self) -> None:
         activity = self.synthetic_activity()
