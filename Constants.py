@@ -9,30 +9,21 @@ NULL_MODEL_REWIRE_SWAP_FRACTION: Final[float] = 1.0
 DPI: Final[int] = 300
 FIG_SIZE: Final[Tuple[int, int]] = (8, 5)
 
-BASE_DIR: Final[Path] = Path.cwd()
+BASE_DIR: Final[Path] = Path(__file__).resolve().parent
 DATA_DIR: Final[Path] = BASE_DIR / "data"
 RESULTS_DIR: Final[Path] = BASE_DIR / "results"
 PREPROCESSING_RES_DIR: Final[Path] = RESULTS_DIR / "preprocessing"
-PREPROCESSING_RES_DIR.mkdir(parents=True, exist_ok=True)
 DATA_FILE: Final[Path] = DATA_DIR / "sx-stackoverflow-a2q.txt.gz"
 ANALYSIS_DIR: Final[Path] = RESULTS_DIR / "analysis"
-ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 ANALYSIS_FANO_FACTOR_DIR: Final[Path] = ANALYSIS_DIR / "fano_factor_analysis"
-ANALYSIS_FANO_FACTOR_DIR.mkdir(parents=True, exist_ok=True)
 ANALYSIS_LAGGED_COV_DIR: Final[Path] = ANALYSIS_DIR / "lagged_covariance_analysis"
-ANALYSIS_LAGGED_COV_DIR.mkdir(parents=True, exist_ok=True)
 ANALYSIS_NULL_MODEL_DIR: Final[Path] = ANALYSIS_DIR / "lagged_covariance_null_models_analysis"
-ANALYSIS_NULL_MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
 ANALYSIS_INVERSE_PROBLEM_DIR: Final[Path] = ANALYSIS_DIR / "inverse_problem_analysis"
-ANALYSIS_INVERSE_PROBLEM_DIR.mkdir(parents=True, exist_ok=True)
 
 ANALYSIS_ACTIVITY_MATCHED_DIR: Final[Path] = ANALYSIS_NULL_MODEL_DIR / "activity_matched_non_edges"
-ANALYSIS_ACTIVITY_MATCHED_DIR.mkdir(parents=True, exist_ok=True)
 ANALYSIS_REWIRED_DIR: Final[Path] = ANALYSIS_NULL_MODEL_DIR / "degree_preserving_rewired"
-ANALYSIS_REWIRED_DIR.mkdir(parents=True, exist_ok=True)
 ANALYSIS_TIME_SHUFFLED_DIR: Final[Path] = ANALYSIS_NULL_MODEL_DIR / "time_shuffled_activity"
-ANALYSIS_TIME_SHUFFLED_DIR.mkdir(parents=True, exist_ok=True)
 
 W_MIN_ACTIVITY: Final[int] = 75
 W_MIN_ACTIVE_WINDOWS: Final[Optional[int]] = 10

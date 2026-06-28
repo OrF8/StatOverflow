@@ -24,8 +24,6 @@ from Constants import (
     W_STATIC_EDGES_FILE,
 )
 
-
-ANALYSIS_INVERSE_PROBLEM_DIR.mkdir(parents=True, exist_ok=True)
 random.seed(DEFAULT_SEED)
 np.random.seed(DEFAULT_SEED)
 
