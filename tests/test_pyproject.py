@@ -61,7 +61,6 @@ IMPORT_ROOT_TO_DISTRIBUTION = {
     "IPython": "ipython",
 }
 DEFERRED_PROJECT_FIELDS = {
-    "license",
     "maintainers",
     "scripts",
     "gui-scripts",
@@ -77,6 +76,9 @@ EXPECTED_AUTHORS = [
         "email": "noam.kimhi@mail.huji.ac.il",
     },
 ]
+EXPECTED_LICENSE = {
+    "file": "LICENSE"
+}
 
 
 def load_pyproject():
@@ -132,13 +134,15 @@ class PyprojectMetadataTests(unittest.TestCase):
     def test_core_project_metadata(self):
         project = load_pyproject()["project"]
 
-        self.assertEqual(project["name"], "statoverflow")
-        self.assertEqual(project["version"], "0.1.0")
+        self.assertEqual(project["name"], "StatOverflow")
+        self.assertEqual(project["version"], "1.0.0")
         self.assertEqual(project["readme"], "README.md")
         self.assertTrue((REPO_ROOT / project["readme"]).is_file())
         self.assertEqual(project["requires-python"], ">=3.9")
         self.assertEqual(project["authors"], EXPECTED_AUTHORS)
+        self.assertEqual(project["license"], EXPECTED_LICENSE)
         self.assertIn("Private :: Do Not Upload", project["classifiers"])
+        self.assertIn("License :: OSI Approved :: MIT License", project["classifiers"])
         self.assertFalse(DEFERRED_PROJECT_FIELDS & project.keys())
 
     def test_runtime_dependency_names(self):
