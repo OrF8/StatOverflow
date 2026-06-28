@@ -22,6 +22,7 @@ from statoverflow.config import (
     W_ACTIVITY_MATRIX_FILE,
     W_STATIC_EDGES_FILE,
 )
+from statoverflow.analysis.common import select_weekly_exact_else_daily
 
 _TOP_PAIR_COLUMNS = ["src", "dst", "score"]
 _METRIC_COLUMNS = ["K", "Precision@K", "Lift@K", "Edge_Density", "Correct_Edges"]
@@ -456,6 +457,28 @@ def run_inverse_problem(activity_matrix: pd.DataFrame, static_edges: pd.DataFram
     print(f"Saved Precision@K plot to {fig_path}")
 
 
+def _load_inverse_inputs_for_window(
+    window: str,
+) -> tuple[pd.DataFrame, pd.DataFrame, Path, Path]:
+    """Load inverse-problem inputs for a configured time window.
+
+    :param window: Time-window label; exact ``WEEK_WINDOW`` selects weekly
+        inputs and every other value selects daily inputs.
+    :return: The loaded activity matrix, loaded static edge DataFrame, selected
+        activity matrix path, and selected static edge path. The activity loader
+        is called before the static-edge loader, and no validation or printing
+        is performed here.
+    """
+    activity_matrix_file, static_edges_file = select_weekly_exact_else_daily(
+        window,
+        (W_ACTIVITY_MATRIX_FILE, W_STATIC_EDGES_FILE),
+        (D_ACTIVITY_MATRIX_FILE, D_STATIC_EDGES_FILE),
+    )
+    activity_matrix = load_activity_matrix(activity_matrix_file)
+    static_edges = load_static_edges(static_edges_file)
+    return activity_matrix, static_edges, activity_matrix_file, static_edges_file
+
+
 def run_for_window(window: str) -> None:
     """Load configured data for a window and run lagged-covariance reconstruction.
 
@@ -466,17 +489,7 @@ def run_for_window(window: str) -> None:
     Side effects: reads configured preprocessing CSV files and delegates output
     creation to :func:`run_inverse_problem`.
     """
-    # Determine file paths from the chosen window
-    if window == WEEK_WINDOW:
-        activity_matrix_file = W_ACTIVITY_MATRIX_FILE
-        static_edges_file = W_STATIC_EDGES_FILE
-    else:
-        activity_matrix_file = D_ACTIVITY_MATRIX_FILE
-        static_edges_file = D_STATIC_EDGES_FILE
-
-    # Load the activity matrix and static edges
-    activity_matrix = load_activity_matrix(activity_matrix_file)
-    static_edges = load_static_edges(static_edges_file)
+    activity_matrix, static_edges, activity_matrix_file, static_edges_file = _load_inverse_inputs_for_window(window)
     print(f"Loaded {activity_matrix.shape[0]} users and {activity_matrix.shape[1]} time windows from {activity_matrix_file}.")
     print(f"Loaded {len(static_edges)} undirected edges from {static_edges_file}.")
 
@@ -635,15 +648,7 @@ def run_lagged_correlation_for_window(window: str) -> None:
     Side effects: reads configured preprocessing CSV files and delegates output
     creation to :func:`run_inverse_problem_lagged_correlation`.
     """
-    if window == WEEK_WINDOW:
-        activity_matrix_file = W_ACTIVITY_MATRIX_FILE
-        static_edges_file = W_STATIC_EDGES_FILE
-    else:
-        activity_matrix_file = D_ACTIVITY_MATRIX_FILE
-        static_edges_file = D_STATIC_EDGES_FILE
-
-    activity_matrix = load_activity_matrix(activity_matrix_file)
-    static_edges = load_static_edges(static_edges_file)
+    activity_matrix, static_edges, activity_matrix_file, static_edges_file = _load_inverse_inputs_for_window(window)
 
     print(f"Loaded {activity_matrix.shape[0]} users and {activity_matrix.shape[1]} time windows from {activity_matrix_file}.")
     print(f"Loaded {len(static_edges)} undirected edges from {static_edges_file}.")
@@ -1192,15 +1197,7 @@ def run_inverse_baselines_for_window(
     delegates output creation to the activity, degree, and time-shuffled baseline
     runners.
     """
-    if window == WEEK_WINDOW:
-        activity_matrix_file = W_ACTIVITY_MATRIX_FILE
-        static_edges_file = W_STATIC_EDGES_FILE
-    else:
-        activity_matrix_file = D_ACTIVITY_MATRIX_FILE
-        static_edges_file = D_STATIC_EDGES_FILE
-
-    activity_matrix = load_activity_matrix(activity_matrix_file)
-    static_edges = load_static_edges(static_edges_file)
+    activity_matrix, static_edges, activity_matrix_file, static_edges_file = _load_inverse_inputs_for_window(window)
 
     print(f"Loaded {activity_matrix.shape[0]} users and {activity_matrix.shape[1]} time windows from {activity_matrix_file}.")
     print(f"Loaded {len(static_edges)} undirected edges from {static_edges_file}.")
