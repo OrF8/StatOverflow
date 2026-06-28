@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "statoverflow"
 version = "0.1.0"
 description = "Research workflows for analyzing activity fluctuations and interaction networks on Stack Overflow."
+readme = "README.md"
 requires-python = ">=3.9"
 authors = [
     { name = "Or Forshmit", email = "or.forshmit@mail.huji.ac.il" },
