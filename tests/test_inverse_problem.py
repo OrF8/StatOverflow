@@ -16,6 +16,7 @@ import pandas as pd
 from pandas.testing import assert_frame_equal, assert_series_equal
 
 from statoverflow.config import (
+    DAY_WINDOW,
     DEFAULT_SEED,
     D_ACTIVITY_MATRIX_FILE,
     D_STATIC_EDGES_FILE,
@@ -629,7 +630,8 @@ class InverseProblemTestCase(unittest.TestCase):
             patch.object(ip, "run_inverse_problem", side_effect=fake_runner),
         ):
             ip.run_for_window(WEEK_WINDOW)
-            ip.run_for_window("D")
+            ip.run_for_window(DAY_WINDOW)
+            ip.run_for_window("Z")
 
         self.assertEqual(("activity", W_ACTIVITY_MATRIX_FILE), calls[0])
         self.assertEqual(("edges", W_STATIC_EDGES_FILE), calls[1])
@@ -637,6 +639,9 @@ class InverseProblemTestCase(unittest.TestCase):
         self.assertEqual(("activity", D_ACTIVITY_MATRIX_FILE), calls[3])
         self.assertEqual(("edges", D_STATIC_EDGES_FILE), calls[4])
         self.assertEqual(("runner", activity, edges, "d"), calls[5])
+        self.assertEqual(("activity", D_ACTIVITY_MATRIX_FILE), calls[6])
+        self.assertEqual(("edges", D_STATIC_EDGES_FILE), calls[7])
+        self.assertEqual(("runner", activity, edges, "z"), calls[8])
 
     def test_correlation_window_dispatch(self) -> None:
         activity = self.synthetic_activity()
@@ -649,7 +654,8 @@ class InverseProblemTestCase(unittest.TestCase):
             patch.object(ip, "run_inverse_problem_lagged_correlation", side_effect=lambda **kwargs: calls.append(("runner", kwargs))),
         ):
             ip.run_lagged_correlation_for_window(WEEK_WINDOW)
-            ip.run_lagged_correlation_for_window("D")
+            ip.run_lagged_correlation_for_window(DAY_WINDOW)
+            ip.run_lagged_correlation_for_window("Z")
 
         self.assertEqual(("activity", W_ACTIVITY_MATRIX_FILE), calls[0])
         self.assertEqual(("edges", W_STATIC_EDGES_FILE), calls[1])
@@ -659,6 +665,9 @@ class InverseProblemTestCase(unittest.TestCase):
         self.assertEqual(("activity", D_ACTIVITY_MATRIX_FILE), calls[3])
         self.assertEqual(("edges", D_STATIC_EDGES_FILE), calls[4])
         self.assertEqual("d", calls[5][1]["prefix"])
+        self.assertEqual(("activity", D_ACTIVITY_MATRIX_FILE), calls[6])
+        self.assertEqual(("edges", D_STATIC_EDGES_FILE), calls[7])
+        self.assertEqual("z", calls[8][1]["prefix"])
 
     def test_baseline_window_dispatch_and_flags(self) -> None:
         activity = self.synthetic_activity()
@@ -673,9 +682,9 @@ class InverseProblemTestCase(unittest.TestCase):
             patch.object(ip, "run_time_shuffled_covariance_baseline", side_effect=lambda **kwargs: calls.append(("shuffle_runner", kwargs))),
         ):
             ip.run_inverse_baselines_for_window(WEEK_WINDOW, n_shuffle_replicates=2, block_size=7)
-            ip.run_inverse_baselines_for_window("D", run_activity=False, run_degree=True, run_time_shuffled=False, block_size=3)
-            ip.run_inverse_baselines_for_window("D", run_activity=True, run_degree=False, run_time_shuffled=False)
-            ip.run_inverse_baselines_for_window("D", run_activity=False, run_degree=False, run_time_shuffled=True)
+            ip.run_inverse_baselines_for_window(DAY_WINDOW, run_activity=False, run_degree=True, run_time_shuffled=False, block_size=3)
+            ip.run_inverse_baselines_for_window(DAY_WINDOW, run_activity=True, run_degree=False, run_time_shuffled=False)
+            ip.run_inverse_baselines_for_window("Z", run_activity=False, run_degree=False, run_time_shuffled=True)
 
         self.assertEqual([call[0] for call in calls[:5]], ["activity", "edges", "activity_runner", "degree_runner", "shuffle_runner"])
         self.assertEqual(W_ACTIVITY_MATRIX_FILE, calls[0][1])
@@ -692,6 +701,62 @@ class InverseProblemTestCase(unittest.TestCase):
         self.assertEqual(3, calls[7][1]["block_size"])
         self.assertEqual([call[0] for call in calls[8:11]], ["activity", "edges", "activity_runner"])
         self.assertEqual([call[0] for call in calls[11:14]], ["activity", "edges", "shuffle_runner"])
+        self.assertEqual(D_ACTIVITY_MATRIX_FILE, calls[11][1])
+        self.assertEqual(D_STATIC_EDGES_FILE, calls[12][1])
+        self.assertEqual("z", calls[13][1]["prefix"])
+
+    def test_private_inverse_loader_delegates_to_weekly_exact_selector_and_preserves_loader_order(self) -> None:
+        activity = self.synthetic_activity()
+        edges = self.synthetic_edges()
+        selected = (Path("activity.csv"), Path("edges.csv"))
+        calls = []
+
+        with (
+            patch.object(ip, "select_weekly_exact_else_daily", return_value=selected) as selector,
+            patch.object(ip, "load_activity_matrix", side_effect=lambda path: calls.append(("activity", path)) or activity),
+            patch.object(ip, "load_static_edges", side_effect=lambda path: calls.append(("edges", path)) or edges),
+        ):
+            loaded_activity, loaded_edges, activity_file, edges_file = ip._load_inverse_inputs_for_window("Z")
+
+        selector.assert_called_once_with(
+            "Z",
+            (W_ACTIVITY_MATRIX_FILE, W_STATIC_EDGES_FILE),
+            (D_ACTIVITY_MATRIX_FILE, D_STATIC_EDGES_FILE),
+        )
+        self.assertEqual(calls, [("activity", selected[0]), ("edges", selected[1])])
+        self.assertIs(loaded_activity, activity)
+        self.assertIs(loaded_edges, edges)
+        self.assertEqual(activity_file, selected[0])
+        self.assertEqual(edges_file, selected[1])
+
+        with (
+            patch.object(ip, "select_weekly_exact_else_daily", return_value=selected),
+            patch.object(ip, "load_activity_matrix", side_effect=ValueError("activity failed")) as activity_loader,
+            patch.object(ip, "load_static_edges") as edge_loader,
+        ):
+            with self.assertRaisesRegex(ValueError, "activity failed"):
+                ip._load_inverse_inputs_for_window("Z")
+        activity_loader.assert_called_once_with(selected[0])
+        edge_loader.assert_not_called()
+
+    def test_inverse_window_dispatchers_have_no_local_window_selection_branch(self) -> None:
+        module_tree = ast.parse(Path("statoverflow/analysis/inverse_problem.py").read_text(encoding="utf-8"))
+        functions = {node.name: node for node in module_tree.body if isinstance(node, ast.FunctionDef)}
+        for function_name in [
+            "_load_inverse_inputs_for_window",
+            "run_for_window",
+            "run_lagged_correlation_for_window",
+            "run_inverse_baselines_for_window",
+        ]:
+            dispatch_ifs = [
+                node
+                for node in ast.walk(functions[function_name])
+                if isinstance(node, ast.If)
+                and isinstance(node.test, ast.Compare)
+                and isinstance(node.test.left, ast.Name)
+                and node.test.left.id == "window"
+            ]
+            self.assertEqual([], dispatch_ifs, function_name)
 
     def test_notebook_module_separation(self) -> None:
         nb = json.loads(Path("inverse_problem.ipynb").read_text(encoding="utf-8"))

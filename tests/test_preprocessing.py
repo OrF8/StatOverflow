@@ -1,3 +1,4 @@
+import ast
 import gzip
 import math
 import tempfile
@@ -274,6 +275,51 @@ class PreprocessingTests(unittest.TestCase):
             min_total_activity=D_MIN_ACTIVITY,
             min_active_windows=D_MIN_ACTIVE_WINDOWS,
         )
+
+        with patch.object(pp, "run_preprocessing_pipeline") as run_pipeline:
+            pp.run_pipeline_time_window("Z")
+
+        run_pipeline.assert_called_once_with(
+            output_dir=PREPROCESSING_RES_DIR,
+            raw_file_path=DATA_FILE,
+            window="Z",
+            min_total_activity=W_MIN_ACTIVITY,
+            min_active_windows=W_MIN_ACTIVE_WINDOWS,
+        )
+
+    @staticmethod
+    def test_run_pipeline_time_window_delegates_to_daily_exact_selector() -> None:
+        with (
+            patch.object(pp, "select_daily_exact_else_weekly", return_value=(123, 456)) as selector,
+            patch.object(pp, "run_preprocessing_pipeline") as run_pipeline,
+        ):
+            pp.run_pipeline_time_window("Z")
+
+        selector.assert_called_once_with(
+            "Z",
+            (D_MIN_ACTIVITY, D_MIN_ACTIVE_WINDOWS),
+            (W_MIN_ACTIVITY, W_MIN_ACTIVE_WINDOWS),
+        )
+        run_pipeline.assert_called_once_with(
+            output_dir=PREPROCESSING_RES_DIR,
+            raw_file_path=DATA_FILE,
+            window="Z",
+            min_total_activity=123,
+            min_active_windows=456,
+        )
+
+    def test_run_pipeline_time_window_has_no_local_window_dispatch_branch(self) -> None:
+        module_tree = ast.parse(Path("statoverflow/preprocessing.py").read_text(encoding="utf-8"))
+        functions = {node.name: node for node in module_tree.body if isinstance(node, ast.FunctionDef)}
+        dispatch_ifs = [
+            node
+            for node in ast.walk(functions["run_pipeline_time_window"])
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name)
+            and node.test.left.id == "window"
+        ]
+        self.assertEqual([], dispatch_ifs)
 
     def test_tiny_end_to_end_preprocessing_pipeline_writes_expected_outputs(self) -> None:
         rows = [
