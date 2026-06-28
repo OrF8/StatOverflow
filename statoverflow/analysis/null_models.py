@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from collections import defaultdict
 from pathlib import Path
+from typing import Optional
 
 import matplotlib.pyplot as plt
 import networkx as nx
@@ -38,9 +39,6 @@ from statoverflow.analysis.lagged_covariance import compute_lagged_covariances
 SEED: int = DEFAULT_SEED
 N_REPLICATES: int = NULL_MODEL_REPLICATES
 SUBSET_FRACTION: float = NULL_MODEL_SUBSET_FRACTION
-
-random.seed(SEED)
-np.random.seed(SEED)
 
 
 def _count_available_directed_non_edges(
@@ -93,22 +91,28 @@ def _load_validated_null_model_inputs(
 def sample_non_edge_pair(
     users: list[int],
     edge_set: set[tuple[int, int]],
+    rng: Optional[random.Random] = None,
 ) -> tuple[int, int]:
     """
     Randomly sample one directed non-edge pair.
 
     :param users: User IDs available in the activity matrix.
     :param edge_set: Existing directed edges that must not be sampled.
+    :param rng: Optional Python RNG controlling rejection sampling. When
+        omitted, a fresh ``SEED`` generator is used.
     :return: A ``(source, destination)`` pair with different users that is not
         present in ``edge_set``.
     """
     if _count_available_directed_non_edges(users, edge_set) < 1:
         raise ValueError("no directed non-edge is available")
 
+    if rng is None:
+        rng = random.Random(SEED)
+
     total_users = len(users)
     while True:
-        u = users[random.randrange(total_users)]
-        v = users[random.randrange(total_users)]
+        u = users[rng.randrange(total_users)]
+        v = users[rng.randrange(total_users)]
         if u != v and (u, v) not in edge_set:
             return u, v
 
@@ -119,6 +123,7 @@ def activity_matched_non_edge_pairs(
     edge_set: set[tuple[int, int]],
     bins: int = 10,
     max_attempts: int = 100,
+    rng: Optional[random.Random] = None,
 ) -> list[tuple[int, int]]:
     """
     Generate mean-activity-bin-matched non-edge pairs.
@@ -134,6 +139,8 @@ def activity_matched_non_edge_pairs(
     :param edge_set: Existing directed edges to reject.
     :param bins: Number of quantile bins used for activity matching.
     :param max_attempts: Attempts to find a bin-matched pair before fallback.
+    :param rng: Optional Python RNG for matching and fallback sampling. When
+        omitted, a fresh ``SEED`` generator is used.
     :return: Unique non-edge pairs in the same count and order as
         ``edge_pairs``.
     """
@@ -147,6 +154,9 @@ def activity_matched_non_edge_pairs(
             f"insufficient directed non-edges available: requested {len(edge_pairs)}, "
             f"available {available_non_edges}"
         )
+
+    if rng is None:
+        rng = random.Random(SEED)
 
     quantile_bins = pd.qcut(
         user_means.rank(method="first"),
@@ -172,31 +182,39 @@ def activity_matched_non_edge_pairs(
                 v_candidates = users_by_bin.get(dst_bin, [])
                 if not u_candidates or not v_candidates:
                     break
-                u = random.choice(u_candidates)
-                v = random.choice(v_candidates)
+                u = rng.choice(u_candidates)
+                v = rng.choice(v_candidates)
                 if u != v and (u, v) not in edge_set and (u, v) not in used_pairs:
                     matched_pairs.append((u, v))
                     used_pairs.add((u, v))
                     pair_found = True
                     break
         if not pair_found:
-            candidate = sample_non_edge_pair(users, edge_set | used_pairs)
+            candidate = sample_non_edge_pair(users, edge_set | used_pairs, rng=rng)
             matched_pairs.append(candidate)
             used_pairs.add(candidate)
     return matched_pairs
 
 
-def shuffle_activity_matrix(activity_matrix: pd.DataFrame) -> pd.DataFrame:
+def shuffle_activity_matrix(
+    activity_matrix: pd.DataFrame,
+    rng: Optional[random.Random] = None,
+) -> pd.DataFrame:
     """
     Independently shuffle each user's activity values across time windows.
 
     :param activity_matrix: User-by-time activity matrix.
+    :param rng: Optional Python RNG for row-wise shuffling. When omitted, a
+        fresh ``SEED`` generator is used.
     :return: New DataFrame with the same index, columns, and shape, with each
         row shuffled independently. The input DataFrame is not modified.
     """
+    if rng is None:
+        rng = random.Random(SEED)
+
     shuffled_values = activity_matrix.values.copy()
     for i in range(shuffled_values.shape[0]):
-        random.shuffle(shuffled_values[i])
+        rng.shuffle(shuffled_values[i])
     return pd.DataFrame(shuffled_values, index=activity_matrix.index, columns=activity_matrix.columns)
 
 
@@ -254,6 +272,7 @@ def run_activity_matched_analysis(
     bins: int = 10,
     replicates: int = N_REPLICATES,
     subset_fraction: float = SUBSET_FRACTION,
+    seed: int = SEED,
 ) -> None:
     """
     Run the activity-matched non-edge null model and write summaries and plots.
@@ -267,6 +286,8 @@ def run_activity_matched_analysis(
     :param bins: Number of mean-activity quantile bins for matching.
     :param replicates: Number of replicate subsamples to run.
     :param subset_fraction: Fraction of observed edges sampled per replicate.
+    :param seed: Base seed. Replicate ``r`` uses local Python and NumPy legacy
+        streams seeded with ``seed + r``.
     :return: ``None``. Writes two CSV summaries and two PNG histograms under
         ``analysis_dir / window_string.upper()`` and shows/closes figures.
     """
@@ -293,13 +314,13 @@ def run_activity_matched_analysis(
     replicate_summaries = []
 
     for r in trange(replicates, desc="Producing replicates for activity matching analysis"):
-        random.seed(SEED + r)
-        np.random.seed(SEED + r)
+        py_rng = random.Random(seed + r)
+        np_rng = np.random.RandomState(seed + r)
 
-        idxs = np.random.choice(len(edge_pairs), size=subset_size, replace=False)
+        idxs = np_rng.choice(len(edge_pairs), size=subset_size, replace=False)
         selected_edges = [edge_pairs[i] for i in idxs]  # type: ignore
         edge_covs = compute_lagged_covariances(activity_matrix, selected_edges)  # type: ignore
-        null_pairs = activity_matched_non_edge_pairs(selected_edges, user_means, edge_set, bins=bins)  # type: ignore
+        null_pairs = activity_matched_non_edge_pairs(selected_edges, user_means, edge_set, bins=bins, rng=py_rng)  # type: ignore
         null_covs = compute_lagged_covariances(activity_matrix, null_pairs)
 
         all_edge_covs.append(edge_covs)
@@ -384,6 +405,7 @@ def run_rewired_analysis(
     window_string: str,
     replicates: int = N_REPLICATES,
     subset_fraction: float = SUBSET_FRACTION,
+    seed: int = SEED,
 ) -> None:
     """
     Run the degree-preserving rewired-edge null model and write outputs.
@@ -396,6 +418,8 @@ def run_rewired_analysis(
     :param window_string: Lowercase window label used in output paths and plots.
     :param replicates: Number of replicate subsamples to run.
     :param subset_fraction: Fraction of observed edges sampled per replicate.
+    :param seed: Base seed for NetworkX rewiring and per-replicate NumPy legacy
+        streams.
     :return: ``None``. Writes two CSV summaries and two PNG histograms under
         ``analysis_dir / window_string.upper()`` and shows/closes figures.
     """
@@ -417,7 +441,7 @@ def run_rewired_analysis(
     max_tries = nswap * 10
 
     G_rewired = G_obs.copy()
-    nx.algorithms.swap.directed_edge_swap(G_rewired, nswap=nswap, max_tries=max_tries, seed=SEED)
+    nx.algorithms.swap.directed_edge_swap(G_rewired, nswap=nswap, max_tries=max_tries, seed=seed)
     rewired_full_edges = list(G_rewired.edges())
 
     out_dir = analysis_dir / window_string.upper()
@@ -428,9 +452,8 @@ def run_rewired_analysis(
     replicate_summaries = []
 
     for r in trange(replicates, desc="Producing replicates for rewiring analysis"):
-        random.seed(SEED + r)
-        np.random.seed(SEED + r)
-        idxs = np.random.choice(len(edge_pairs), size=subset_size, replace=False)
+        np_rng = np.random.RandomState(seed + r)
+        idxs = np_rng.choice(len(edge_pairs), size=subset_size, replace=False)
         selected_edges = [edge_pairs[i] for i in idxs]  # type: ignore
         rewired_selected_edges = [rewired_full_edges[i] for i in idxs]  # type: ignore
         edge_covs = compute_lagged_covariances(activity_matrix, selected_edges)  # type: ignore
@@ -516,6 +539,7 @@ def run_time_shuffled_analysis(
     window_string: str,
     replicates: int = N_REPLICATES,
     subset_fraction: float = SUBSET_FRACTION,
+    seed: int = SEED,
 ) -> None:
     """
     Run the row-wise time-shuffled activity null model and write outputs.
@@ -528,6 +552,8 @@ def run_time_shuffled_analysis(
     :param window_string: Lowercase window label used in output paths and plots.
     :param replicates: Number of replicate subsamples to run.
     :param subset_fraction: Fraction of observed edges sampled per replicate.
+    :param seed: Base seed. Replicate ``r`` uses local Python and NumPy legacy
+        streams seeded with ``seed + r``.
     :return: ``None``. Writes two CSV summaries and two PNG histograms under
         ``analysis_dir / window_string.upper()`` and shows/closes figures.
     """
@@ -549,13 +575,13 @@ def run_time_shuffled_analysis(
     replicate_summaries = []
 
     for r in trange(replicates, desc="Producing replicates for time shuffling analysis"):
-        random.seed(SEED + r)
-        np.random.seed(SEED + r)
+        py_rng = random.Random(seed + r)
+        np_rng = np.random.RandomState(seed + r)
 
-        idxs = np.random.choice(len(edge_pairs), size=subset_size, replace=False)
+        idxs = np_rng.choice(len(edge_pairs), size=subset_size, replace=False)
         selected_edges = [edge_pairs[i] for i in idxs]  # type: ignore
         edge_covs = compute_lagged_covariances(activity_matrix, selected_edges)  # type: ignore
-        shuffled_matrix = shuffle_activity_matrix(activity_matrix)
+        shuffled_matrix = shuffle_activity_matrix(activity_matrix, rng=py_rng)
         shuffled_covs = compute_lagged_covariances(shuffled_matrix, selected_edges)  # type: ignore
 
         all_edge_covs.append(edge_covs)
@@ -637,6 +663,7 @@ def run_null_models_analysis_pipeline(
     static_edges_file: Path,
     source_col: str = SOURCE_COL,
     dest_col: str = DEST_COL,
+    seed: int = SEED,
 ) -> None:
     """
     Run all configured null-model analyses for one time window.
@@ -646,6 +673,7 @@ def run_null_models_analysis_pipeline(
     :param static_edges_file: Static directed edge CSV path for the window.
     :param source_col: Source-user column in the static edge CSV.
     :param dest_col: Destination-user column in the static edge CSV.
+    :param seed: Base seed forwarded to all null-model analyses.
     :return: ``None``. Delegates to the activity-matched, rewired, and
         time-shuffled analyses, each of which writes CSV and PNG outputs.
     """
@@ -656,6 +684,7 @@ def run_null_models_analysis_pipeline(
         source_col=source_col,
         dest_col=dest_col,
         window_string=window_string,
+        seed=seed,
     )
 
     run_rewired_analysis(
@@ -665,6 +694,7 @@ def run_null_models_analysis_pipeline(
         source_col=source_col,
         dest_col=dest_col,
         window_string=window_string,
+        seed=seed,
     )
 
     run_time_shuffled_analysis(
@@ -674,15 +704,17 @@ def run_null_models_analysis_pipeline(
         source_col=source_col,
         dest_col=dest_col,
         window_string=window_string,
+        seed=seed,
     )
 
 
-def run_null_models_pipeline_time_window(window: str) -> None:
+def run_null_models_pipeline_time_window(window: str, seed: int = SEED) -> None:
     """
     Run the null-model analysis pipeline for a configured time window.
 
     :param window: Time window to run, using ``DAY_WINDOW`` for daily inputs and
         weekly inputs for every other value.
+    :param seed: Base seed forwarded to the configured window pipeline.
     :return: ``None``. Writes outputs through
         :func:`run_null_models_analysis_pipeline`.
     """
@@ -693,4 +725,4 @@ def run_null_models_pipeline_time_window(window: str) -> None:
         activity_matrix_file = W_ACTIVITY_MATRIX_FILE
         static_edges_file = W_STATIC_EDGES_FILE
 
-    run_null_models_analysis_pipeline(window.lower(), activity_matrix_file, static_edges_file, SOURCE_COL, DEST_COL)
+    run_null_models_analysis_pipeline(window.lower(), activity_matrix_file, static_edges_file, SOURCE_COL, DEST_COL, seed=seed)

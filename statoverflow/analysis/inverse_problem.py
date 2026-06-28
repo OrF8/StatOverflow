@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import random
 from pathlib import Path
 from typing import Any
 
@@ -23,9 +22,6 @@ from statoverflow.config import (
     W_ACTIVITY_MATRIX_FILE,
     W_STATIC_EDGES_FILE,
 )
-
-random.seed(DEFAULT_SEED)
-np.random.seed(DEFAULT_SEED)
 
 _TOP_PAIR_COLUMNS = ["src", "dst", "score"]
 _METRIC_COLUMNS = ["K", "Precision@K", "Lift@K", "Edge_Density", "Correct_Edges"]

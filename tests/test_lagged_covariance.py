@@ -127,11 +127,11 @@ class LaggedCovarianceTests(unittest.TestCase):
         self.assertTrue(math.isnan(corrs[2]))
 
     def test_sample_non_edge_pairs_returns_unique_valid_pairs(self) -> None:
-        random.seed(DEFAULT_SEED)
+        rng = random.Random(DEFAULT_SEED)
         users = [1, 2, 3, 4, 5]
         edge_set = {(1, 2), (2, 3), (3, 4)}
 
-        pairs = lagged.sample_non_edge_pairs(users, edge_set, 6)
+        pairs = lagged.sample_non_edge_pairs(users, edge_set, 6, rng=rng)
 
         self.assertEqual(len(pairs), 6)
         self.assertEqual(len(set(pairs)), 6)
@@ -142,21 +142,21 @@ class LaggedCovarianceTests(unittest.TestCase):
             self.assertIn(dst, users)
 
     def test_sample_non_edge_pairs_rejects_negative_request_without_random_draw(self) -> None:
-        random.seed(DEFAULT_SEED)
-        state = random.getstate()
+        rng = random.Random(DEFAULT_SEED)
+        state = rng.getstate()
 
         with self.assertRaisesRegex(ValueError, "non-negative"):
-            lagged.sample_non_edge_pairs([1, 2], set(), -1)
+            lagged.sample_non_edge_pairs([1, 2], set(), -1, rng=rng)
 
-        self.assertEqual(state, random.getstate())
+        self.assertEqual(state, rng.getstate())
 
     def test_sample_non_edge_pairs_zero_request_returns_empty_without_random_draw(self) -> None:
-        random.seed(DEFAULT_SEED)
-        state = random.getstate()
+        rng = random.Random(DEFAULT_SEED)
+        state = rng.getstate()
 
-        self.assertEqual([], lagged.sample_non_edge_pairs([1], set(), 0))
+        self.assertEqual([], lagged.sample_non_edge_pairs([1], set(), 0, rng=rng))
 
-        self.assertEqual(state, random.getstate())
+        self.assertEqual(state, rng.getstate())
 
     def test_sample_non_edge_pairs_rejects_one_user_saturated_and_oversized_requests(self) -> None:
         with self.assertRaisesRegex(ValueError, "insufficient directed non-edges"):
@@ -170,17 +170,49 @@ class LaggedCovarianceTests(unittest.TestCase):
             lagged.sample_non_edge_pairs([1, 2, 3], {(1, 2)}, 6)
 
     def test_sample_non_edge_pairs_feasible_request_preserves_seeded_snapshot(self) -> None:
-        random.seed(DEFAULT_SEED)
+        rng = random.Random(DEFAULT_SEED)
 
-        pairs = lagged.sample_non_edge_pairs([1, 2, 3, 4, 5], {(1, 2), (2, 3), (3, 4)}, 6)
+        pairs = lagged.sample_non_edge_pairs([1, 2, 3, 4, 5], {(1, 2), (2, 3), (3, 4)}, 6, rng=rng)
 
         self.assertEqual([(4, 3), (1, 5), (5, 4), (3, 2), (1, 3), (5, 2)], pairs)
+
+    def test_sample_non_edge_pairs_uses_explicit_rng_and_preserves_global_states(self) -> None:
+        users = [1, 2, 3, 4, 5]
+        edge_set = {(1, 2), (2, 3), (3, 4)}
+        first = lagged.sample_non_edge_pairs(users, edge_set, 6, rng=random.Random(DEFAULT_SEED))
+        second = lagged.sample_non_edge_pairs(users, edge_set, 6, rng=random.Random(DEFAULT_SEED))
+        different = lagged.sample_non_edge_pairs(users, edge_set, 6, rng=random.Random(DEFAULT_SEED + 1))
+        self.assertEqual(first, second)
+        self.assertNotEqual(first, different)
+
+        rng = random.Random(DEFAULT_SEED)
+        before = rng.getstate()
+        lagged.sample_non_edge_pairs(users, edge_set, 1, rng=rng)
+        self.assertNotEqual(before, rng.getstate())
+
+        random.seed(8675309)
+        np.random.seed(314159)
+        py_state = random.getstate()
+        np_state = np.random.get_state()
+        lagged.sample_non_edge_pairs(users, edge_set, 6, rng=random.Random(DEFAULT_SEED))
+        self.assertEqual(py_state, random.getstate())
+        after_np_state = np.random.get_state()
+        self.assertEqual(np_state[0], after_np_state[0])
+        self.assertTrue(np.array_equal(np_state[1], after_np_state[1]))
+        self.assertEqual(np_state[2:], after_np_state[2:])
+
+    def test_sample_non_edge_pairs_default_is_deterministic_and_isolated(self) -> None:
+        users = [1, 2, 3, 4, 5]
+        edge_set = {(1, 2), (2, 3), (3, 4)}
+        self.assertEqual(
+            lagged.sample_non_edge_pairs(users, edge_set, 6),
+            lagged.sample_non_edge_pairs(users, edge_set, 6),
+        )
 
     def test_covariance_file_pipeline_filters_edges_and_writes_schema(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root, activity_file, edges_file = self._write_synthetic_inputs(Path(tmpdir))
-            random.seed(DEFAULT_SEED)
-            np.random.seed(DEFAULT_SEED)
+            rng = random.Random(DEFAULT_SEED)
 
             edge_covs, non_edge_covs, edge_pairs, activity_matrix = lagged.run_lagged_covariance_analysis(
                 root / "cov",
@@ -188,6 +220,7 @@ class LaggedCovarianceTests(unittest.TestCase):
                 edges_file,
                 SOURCE_COL,
                 DEST_COL,
+                rng=rng,
             )
 
             self.assertEqual(edge_pairs, [(1, 2), (2, 3), (3, 4)])
@@ -204,8 +237,7 @@ class LaggedCovarianceTests(unittest.TestCase):
     def test_correlation_file_pipeline_filters_edges_and_writes_schema(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root, activity_file, edges_file = self._write_synthetic_inputs(Path(tmpdir))
-            random.seed(DEFAULT_SEED)
-            np.random.seed(DEFAULT_SEED)
+            rng = random.Random(DEFAULT_SEED)
 
             edge_corrs, non_edge_corrs, edge_pairs, activity_matrix = lagged.run_lagged_correlation_analysis(
                 root / "corr",
@@ -213,6 +245,7 @@ class LaggedCovarianceTests(unittest.TestCase):
                 edges_file,
                 SOURCE_COL,
                 DEST_COL,
+                rng=rng,
             )
 
             self.assertEqual(edge_pairs, [(1, 2), (2, 3), (3, 4)])
@@ -366,9 +399,10 @@ class LaggedCovarianceTests(unittest.TestCase):
             patch.object(lagged, "plot_histogram") as plot_histogram,
             patch.object(lagged, "plot_scatter") as plot_scatter,
         ):
-            result = lagged.run_analysis_pipeline(Path("out"), Path("activity.csv"), Path("edges.csv"), "src", "dst", "w")
+            rng = random.Random(DEFAULT_SEED)
+            result = lagged.run_analysis_pipeline(Path("out"), Path("activity.csv"), Path("edges.csv"), "src", "dst", "w", rng=rng)
 
-        run_analysis.assert_called_once_with(Path("out"), Path("activity.csv"), Path("edges.csv"), "src", "dst")
+        run_analysis.assert_called_once_with(Path("out"), Path("activity.csv"), Path("edges.csv"), "src", "dst", rng=rng)
         self.assertEqual(plot_histogram.call_count, 2)
         self.assertEqual(plot_scatter.call_count, 1)
         self.assertEqual(plot_histogram.call_args_list[0].kwargs["save_path"], Path("out") / "lagged_covariance_histogram_linear.png")
@@ -395,12 +429,14 @@ class LaggedCovarianceTests(unittest.TestCase):
                 lagged,
                 "run_lagged_correlation_analysis",
                 return_value=(edge_corrs, non_edge_corrs, [(1, 2)], pd.DataFrame()),
-            ),
+            ) as run_analysis,
             patch.object(lagged, "plot_histogram") as plot_histogram,
             patch.object(lagged, "plot_scatter") as plot_scatter,
         ):
-            result = lagged.run_analysis_pipeline_corr(Path("out"), Path("activity.csv"), Path("edges.csv"), "src", "dst", "d")
+            rng = random.Random(DEFAULT_SEED)
+            result = lagged.run_analysis_pipeline_corr(Path("out"), Path("activity.csv"), Path("edges.csv"), "src", "dst", "d", rng=rng)
 
+        run_analysis.assert_called_once_with(Path("out"), Path("activity.csv"), Path("edges.csv"), "src", "dst", rng=rng)
         self.assertEqual(plot_histogram.call_count, 2)
         plot_scatter.assert_not_called()
         self.assertEqual(plot_histogram.call_args_list[0].kwargs["save_path"], Path("out") / "lagged_correlation_histogram_linear.png")
@@ -458,34 +494,39 @@ class LaggedCovarianceTests(unittest.TestCase):
             patch.object(lagged, "run_analysis_pipeline", return_value={"kind": "cov"}) as cov,
             patch.object(lagged, "run_analysis_pipeline_corr", return_value={"kind": "corr"}) as corr,
         ):
-            self.assertEqual(lagged.run_pipeline_time_window(WEEK_WINDOW, is_corr=False), {"kind": "cov"})
-            self.assertEqual(lagged.run_pipeline_time_window(DAY_WINDOW, is_corr=False), {"kind": "cov"})
-            self.assertEqual(lagged.run_pipeline_time_window(WEEK_WINDOW, is_corr=True), {"kind": "corr"})
-            self.assertEqual(lagged.run_pipeline_time_window(DAY_WINDOW, is_corr=True), {"kind": "corr"})
+            rng = random.Random(DEFAULT_SEED)
+            self.assertEqual(lagged.run_pipeline_time_window(WEEK_WINDOW, is_corr=False, rng=rng), {"kind": "cov"})
+            self.assertEqual(lagged.run_pipeline_time_window(DAY_WINDOW, is_corr=False, rng=rng), {"kind": "cov"})
+            self.assertEqual(lagged.run_pipeline_time_window(WEEK_WINDOW, is_corr=True, rng=rng), {"kind": "corr"})
+            self.assertEqual(lagged.run_pipeline_time_window(DAY_WINDOW, is_corr=True, rng=rng), {"kind": "corr"})
 
         self.assertEqual(cov.call_args_list[0].kwargs, {
             "analysis_root": ANALYSIS_LAGGED_COV_DIR / WEEK_WINDOW,
             "activity_matrix_file": W_ACTIVITY_MATRIX_FILE,
             "static_edges_file": W_STATIC_EDGES_FILE,
             "window_string": WEEK_WINDOW.lower(),
+            "rng": rng,
         })
         self.assertEqual(cov.call_args_list[1].kwargs, {
             "analysis_root": ANALYSIS_LAGGED_COV_DIR / DAY_WINDOW,
             "activity_matrix_file": D_ACTIVITY_MATRIX_FILE,
             "static_edges_file": D_STATIC_EDGES_FILE,
             "window_string": DAY_WINDOW.lower(),
+            "rng": rng,
         })
         self.assertEqual(corr.call_args_list[0].kwargs, {
             "analysis_root": ANALYSIS_LAGGED_COV_DIR / WEEK_WINDOW,
             "activity_matrix_file": W_ACTIVITY_MATRIX_FILE,
             "static_edges_file": W_STATIC_EDGES_FILE,
             "window_string": WEEK_WINDOW.lower(),
+            "rng": rng,
         })
         self.assertEqual(corr.call_args_list[1].kwargs, {
             "analysis_root": ANALYSIS_LAGGED_COV_DIR / DAY_WINDOW,
             "activity_matrix_file": D_ACTIVITY_MATRIX_FILE,
             "static_edges_file": D_STATIC_EDGES_FILE,
             "window_string": DAY_WINDOW.lower(),
+            "rng": rng,
         })
 
     def test_rerun_plots_forwards_expected_values(self) -> None:
@@ -538,8 +579,13 @@ class LaggedCovarianceTests(unittest.TestCase):
         self.assertEqual(len(daily_cells), 1)
         self.assertIn("window=WEEK_WINDOW", weekly_cells[0])
         self.assertIn("is_corr=True", weekly_cells[0])
+        self.assertIn("rng=rng", weekly_cells[0])
         self.assertIn("window=DAY_WINDOW", daily_cells[0])
         self.assertIn("is_corr=True", daily_cells[0])
+        self.assertIn("rng=rng", daily_cells[0])
+        self.assertIn("import random", active_sources[0])
+        self.assertIn("DEFAULT_SEED", active_sources[0])
+        self.assertEqual(sum(source.count("rng = random.Random(DEFAULT_SEED)") for source in active_sources), 1)
 
         module_tree = ast.parse(Path("statoverflow/analysis/lagged_covariance.py").read_text(encoding="utf-8"))
         module_definitions = [node.name for node in ast.walk(module_tree) if isinstance(node, ast.FunctionDef)]
