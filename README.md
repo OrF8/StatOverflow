@@ -1,7 +1,7 @@
 <p align="center">
   <img src="assets/logo.png"
        alt="StatOverflow logo"
-       width="850">
+       width="2172">
 </p>
 
 # 📊 StatOverflow
@@ -349,13 +349,13 @@ Run notebooks from the repository root in this order:
 4. `null_model_comparisons.ipynb`
 5. `inverse_problem.ipynb`
 
-| Notebook | Purpose | Main inputs | Main outputs | Computational notes |
-|---|---|---|---|---|
-| `preprocessing.ipynb` | Build filtered activity and network artifacts | `data/sx-stackoverflow-a2q.txt.gz` | `results/preprocessing/{D,W}/` | Upstream dependency for all analyses |
-| `fano_factor_analysis.ipynb` | Plot user-level burstiness | Activity statistics CSVs | `results/analysis/fano_factor_analysis/{D,W}/` | Uses cached preprocessing outputs |
-| `lagged_covariance_analysis.ipynb` | Compare edge and non-edge lagged covariance/correlation | Activity matrices and static edges | `results/analysis/lagged_covariance_analysis/{D,W}/` | Pairwise analysis can be expensive |
-| `null_model_comparisons.ipynb` | Compare observed edges with structured null models | Activity matrices and static edges | `results/analysis/lagged_covariance_null_models_analysis/` | Uses stochastic replicates with local RNGs |
-| `inverse_problem.ipynb` | Rank candidate network edges from fluctuations | Weekly activity matrix and static edges | `results/analysis/inverse_problem_analysis/W/` | Full pair ranking and baselines may be expensive |
+| Notebook                           | Purpose                                                 | Main inputs                             | Main outputs                                               | Computational notes                              |
+|------------------------------------|---------------------------------------------------------|-----------------------------------------|------------------------------------------------------------|--------------------------------------------------|
+| `preprocessing.ipynb`              | Build filtered activity and network artifacts           | `data/sx-stackoverflow-a2q.txt.gz`      | `results/preprocessing/{D,W}/`                             | Upstream dependency for all analyses             |
+| `fano_factor_analysis.ipynb`       | Plot user-level burstiness                              | Activity statistics CSVs                | `results/analysis/fano_factor_analysis/{D,W}/`             | Uses cached preprocessing outputs                |
+| `lagged_covariance_analysis.ipynb` | Compare edge and non-edge lagged covariance/correlation | Activity matrices and static edges      | `results/analysis/lagged_covariance_analysis/{D,W}/`       | Pairwise analysis can be expensive               |
+| `null_model_comparisons.ipynb`     | Compare observed edges with structured null models      | Activity matrices and static edges      | `results/analysis/lagged_covariance_null_models_analysis/` | Uses stochastic replicates with local RNGs       |
+| `inverse_problem.ipynb`            | Rank candidate network edges from fluctuations          | Weekly activity matrix and static edges | `results/analysis/inverse_problem_analysis/W/`             | Full pair ranking and baselines may be expensive |
 
 Preprocessing is upstream of every later notebook. Cached outputs are tracked, but the daily matrices are large, and covariance, null-model, and inverse analyses should be treated as substantial computations. Reusable logic lives in the `statoverflow` package modules, not inside the notebooks.
 
@@ -376,7 +376,7 @@ These values reject the simple fixed-rate Poisson explanation for many users and
 <p align="center">
   <img src="results/analysis/fano_factor_analysis/W/fano_factor_distribution_log_log.png"
        alt="Weekly Fano factor distribution on log-log axes"
-       width="800">
+       width="2400">
 </p>
 <p align="center"><em>Weekly Fano factors are broadly distributed and mostly above the Poisson-like value of 1.</em></p>
 
@@ -389,7 +389,7 @@ The daily summaries show the same qualitative pattern, with edge mean covariance
 <p align="center">
   <img src="results/analysis/lagged_covariance_analysis/W/lagged_covariance_histogram_log.png"
        alt="Weekly lagged covariance histogram comparing edges and non-edges"
-       width="800">
+       width="2400">
 </p>
 <p align="center"><em>Connected pairs are associated with larger lagged covariance than sampled non-edges.</em></p>
 
@@ -408,7 +408,7 @@ The empirical p-values are **0.032258** for the reported one-sided comparisons w
 <p align="center">
   <img src="results/analysis/lagged_covariance_null_models_analysis/time_shuffled_activity/W/time_shuffled_covariance_histogram_log.png"
        alt="Weekly time-shuffled covariance null model histogram"
-       width="800">
+       width="2400">
 </p>
 <p align="center"><em>Time shuffling preserves each user's marginal activity distribution but weakens edge-associated lagged covariance.</em></p>
 
@@ -429,7 +429,7 @@ Overall, activity fluctuations retain information about network connectivity, bu
 <p align="center">
   <img src="results/analysis/inverse_problem_analysis/W/precision_at_k.png"
        alt="Precision at K for weekly lagged covariance network reconstruction"
-       width="800">
+       width="2400">
 </p>
 <p align="center"><em>Lagged covariance ranks true interaction pairs far above the random edge-density baseline, especially near the top of the list.</em></p>
 
@@ -497,17 +497,17 @@ Current validation on the documentation branch ran 145 tests successfully after 
 
 ## 🛠️ Technologies
 
-| Technology | Constraint in `pyproject.toml` | Role |
-|---|---|---|
-| Python | `>=3.9` | Package and notebook runtime |
-| NumPy | `>=2.0.2` | Numerical arrays, covariance matrices, random baselines |
-| pandas | `>=2.3.3` | CSV loading, time-window aggregation, summary tables |
-| NetworkX | `>=3.2.1` | Degree-preserving directed rewiring |
-| Matplotlib | `>=3.9.4` | Result figures |
-| IPython/Jupyter | `ipython>=8.18.1`, dev extras for kernels/widgets | Notebook workflows |
-| tqdm | `>=4.68.2` | Progress reporting for preprocessing and null models |
-| Git LFS | repository configuration | Large data and result artifacts |
-| `unittest` | Python standard library | Test runner |
+| Technology      | Constraint in `pyproject.toml`                    | Role                                                    |
+|-----------------|---------------------------------------------------|---------------------------------------------------------|
+| Python          | `>=3.9`                                           | Package and notebook runtime                            |
+| NumPy           | `>=2.0.2`                                         | Numerical arrays, covariance matrices, random baselines |
+| pandas          | `>=2.3.3`                                         | CSV loading, time-window aggregation, summary tables    |
+| NetworkX        | `>=3.2.1`                                         | Degree-preserving directed rewiring                     |
+| Matplotlib      | `>=3.9.4`                                         | Result figures                                          |
+| IPython/Jupyter | `ipython>=8.18.1`, dev extras for kernels/widgets | Notebook workflows                                      |
+| tqdm            | `>=4.68.2`                                        | Progress reporting for preprocessing and null models    |
+| Git LFS         | repository configuration                          | Large data and result artifacts                         |
+| `unittest`      | Python standard library                           | Test runner                                             |
 
 ---
 
