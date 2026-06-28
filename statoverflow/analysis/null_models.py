@@ -43,6 +43,53 @@ random.seed(SEED)
 np.random.seed(SEED)
 
 
+def _count_available_directed_non_edges(
+    users: list[int],
+    edge_set: set[tuple[int, int]],
+) -> int:
+    unique_users = set(users)
+    possible_directed_pairs = len(unique_users) * (len(unique_users) - 1)
+    occupied = {
+        (src, dst)
+        for src, dst in edge_set
+        if src in unique_users and dst in unique_users and src != dst
+    }
+    return possible_directed_pairs - len(occupied)
+
+
+def _load_validated_null_model_inputs(
+    activity_matrix_file: Path,
+    static_edges_file: Path,
+    source_col: str,
+    dest_col: str,
+    replicates: int,
+    subset_fraction: float,
+) -> tuple[pd.DataFrame, pd.DataFrame, list[tuple[int, int]]]:
+    if replicates < 1:
+        raise ValueError("replicates must be at least 1")
+    if not 0 < subset_fraction <= 1:
+        raise ValueError("subset_fraction must be greater than 0 and at most 1")
+
+    activity_matrix = pd.read_csv(activity_matrix_file, index_col=0)
+    activity_matrix.index = activity_matrix.index.astype(int)
+    static_edges = pd.read_csv(static_edges_file)
+
+    if activity_matrix.shape[0] < 2:
+        raise ValueError("null-model analysis requires at least two users")
+    if activity_matrix.shape[1] < 2:
+        raise ValueError("null-model analysis requires at least two time windows")
+
+    valid_users = set(activity_matrix.index)
+    filtered_edges = static_edges[
+        static_edges[source_col].isin(valid_users) & static_edges[dest_col].isin(valid_users)
+    ].copy()
+    edge_pairs = list(zip(filtered_edges[source_col].astype(int), filtered_edges[dest_col].astype(int)))
+    if not edge_pairs:
+        raise ValueError("no observed edges remain after filtering to activity-matrix users")
+
+    return activity_matrix, filtered_edges, edge_pairs
+
+
 def sample_non_edge_pair(
     users: list[int],
     edge_set: set[tuple[int, int]],
@@ -55,6 +102,9 @@ def sample_non_edge_pair(
     :return: A ``(source, destination)`` pair with different users that is not
         present in ``edge_set``.
     """
+    if _count_available_directed_non_edges(users, edge_set) < 1:
+        raise ValueError("no directed non-edge is available")
+
     total_users = len(users)
     while True:
         u = users[random.randrange(total_users)]
@@ -87,6 +137,17 @@ def activity_matched_non_edge_pairs(
     :return: Unique non-edge pairs in the same count and order as
         ``edge_pairs``.
     """
+    if not edge_pairs:
+        return []
+
+    users = list(user_means.index)
+    available_non_edges = _count_available_directed_non_edges(users, edge_set)
+    if len(edge_pairs) > available_non_edges:
+        raise ValueError(
+            f"insufficient directed non-edges available: requested {len(edge_pairs)}, "
+            f"available {available_non_edges}"
+        )
+
     quantile_bins = pd.qcut(
         user_means.rank(method="first"),
         q=bins,
@@ -94,7 +155,6 @@ def activity_matched_non_edge_pairs(
         duplicates="drop",
     )
     user_bin: dict[int, int] = quantile_bins.to_dict()
-    users = list(user_means.index)
     used_pairs: set[tuple[int, int]] = set()
     matched_pairs: list[tuple[int, int]] = []
     users_by_bin: dict[int, list[int]] = defaultdict(list)
@@ -120,12 +180,9 @@ def activity_matched_non_edge_pairs(
                     pair_found = True
                     break
         if not pair_found:
-            while True:
-                candidate = sample_non_edge_pair(users, edge_set)
-                if candidate not in used_pairs:
-                    matched_pairs.append(candidate)
-                    used_pairs.add(candidate)
-                    break
+            candidate = sample_non_edge_pair(users, edge_set | used_pairs)
+            matched_pairs.append(candidate)
+            used_pairs.add(candidate)
     return matched_pairs
 
 
@@ -213,21 +270,23 @@ def run_activity_matched_analysis(
     :return: ``None``. Writes two CSV summaries and two PNG histograms under
         ``analysis_dir / window_string.upper()`` and shows/closes figures.
     """
-    out_dir = analysis_dir / window_string.upper()
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if bins < 1:
+        raise ValueError("bins must be at least 1")
 
-    activity_matrix = pd.read_csv(activity_matrix_file, index_col=0)
-    activity_matrix.index = activity_matrix.index.astype(int)
-    static_edges = pd.read_csv(static_edges_file)
-    valid_users = set(activity_matrix.index)
-
-    filtered_edges = static_edges[
-        static_edges[source_col].isin(valid_users) & static_edges[dest_col].isin(valid_users)
-    ].copy()
-    edge_pairs = list(zip(filtered_edges[source_col].astype(int), filtered_edges[dest_col].astype(int)))
+    activity_matrix, filtered_edges, edge_pairs = _load_validated_null_model_inputs(
+        activity_matrix_file=activity_matrix_file,
+        static_edges_file=static_edges_file,
+        source_col=source_col,
+        dest_col=dest_col,
+        replicates=replicates,
+        subset_fraction=subset_fraction,
+    )
     edge_set = set(edge_pairs)
     user_means = activity_matrix.mean(axis=1)
     subset_size = max(1, int(len(edge_pairs) * subset_fraction))
+
+    out_dir = analysis_dir / window_string.upper()
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     all_edge_covs = []
     all_null_covs = []
@@ -340,17 +399,14 @@ def run_rewired_analysis(
     :return: ``None``. Writes two CSV summaries and two PNG histograms under
         ``analysis_dir / window_string.upper()`` and shows/closes figures.
     """
-    out_dir = analysis_dir / window_string.upper()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    activity_matrix = pd.read_csv(activity_matrix_file, index_col=0)
-    activity_matrix.index = activity_matrix.index.astype(int)
-    static_edges = pd.read_csv(static_edges_file)
-    valid_users = set(activity_matrix.index)
-    filtered_edges = static_edges[
-        static_edges[source_col].isin(valid_users) & static_edges[dest_col].isin(valid_users)
-    ].copy()
-    edge_pairs = list(zip(filtered_edges[source_col].astype(int), filtered_edges[dest_col].astype(int)))
+    activity_matrix, filtered_edges, edge_pairs = _load_validated_null_model_inputs(
+        activity_matrix_file=activity_matrix_file,
+        static_edges_file=static_edges_file,
+        source_col=source_col,
+        dest_col=dest_col,
+        replicates=replicates,
+        subset_fraction=subset_fraction,
+    )
 
     subset_size = max(1, int(len(edge_pairs) * subset_fraction))
 
@@ -363,6 +419,9 @@ def run_rewired_analysis(
     G_rewired = G_obs.copy()
     nx.algorithms.swap.directed_edge_swap(G_rewired, nswap=nswap, max_tries=max_tries, seed=SEED)
     rewired_full_edges = list(G_rewired.edges())
+
+    out_dir = analysis_dir / window_string.upper()
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     all_edge_covs = []
     all_rewired_covs = []
@@ -472,19 +531,18 @@ def run_time_shuffled_analysis(
     :return: ``None``. Writes two CSV summaries and two PNG histograms under
         ``analysis_dir / window_string.upper()`` and shows/closes figures.
     """
+    activity_matrix, filtered_edges, edge_pairs = _load_validated_null_model_inputs(
+        activity_matrix_file=activity_matrix_file,
+        static_edges_file=static_edges_file,
+        source_col=source_col,
+        dest_col=dest_col,
+        replicates=replicates,
+        subset_fraction=subset_fraction,
+    )
+    subset_size = max(1, int(len(edge_pairs) * subset_fraction))
+
     out_dir = analysis_dir / window_string.upper()
     out_dir.mkdir(parents=True, exist_ok=True)
-
-    activity_matrix = pd.read_csv(activity_matrix_file, index_col=0)
-    activity_matrix.index = activity_matrix.index.astype(int)
-    static_edges = pd.read_csv(static_edges_file)
-    valid_users = set(activity_matrix.index)
-
-    filtered_edges = static_edges[
-        static_edges[source_col].isin(valid_users) & static_edges[dest_col].isin(valid_users)
-    ].copy()
-    edge_pairs = list(zip(filtered_edges[source_col].astype(int), filtered_edges[dest_col].astype(int)))
-    subset_size = max(1, int(len(edge_pairs) * subset_fraction))
 
     all_edge_covs = []
     all_shuffled_covs = []

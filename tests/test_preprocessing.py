@@ -157,6 +157,24 @@ class PreprocessingTests(unittest.TestCase):
         self.assertTrue(math.isnan(unfilled.loc[1, 1]))
         self.assertTrue(math.isnan(unfilled.loc[2, 0]))
 
+    def test_build_activity_matrix_empty_without_explicit_windows_raises(self) -> None:
+        activity_long = pd.DataFrame(columns=[USER_COL, TIME_WINDOW_COL, ACTIVITY_COL])
+
+        with self.assertRaisesRegex(ValueError, "empty activity data"):
+            pp.build_activity_matrix(activity_long)
+
+    def test_build_activity_matrix_empty_with_explicit_windows_preserves_behavior(self) -> None:
+        activity_long = pd.DataFrame(columns=[USER_COL, TIME_WINDOW_COL, ACTIVITY_COL])
+
+        result = pp.build_activity_matrix(activity_long, all_time_windows=[0, 1, 2])
+
+        expected = pd.DataFrame(
+            index=pd.Index([], name=USER_COL),
+            columns=pd.Index([0, 1, 2], name=TIME_WINDOW_COL),
+            dtype=float,
+        )
+        pd.testing.assert_frame_equal(result, expected)
+
     def test_compute_activity_statistics_uses_population_variance_and_nan_fano(self) -> None:
         matrix = pd.DataFrame(
             [[1, 2, 3], [0, 0, 0], [0, 3, 0]],
@@ -364,6 +382,48 @@ class PreprocessingTests(unittest.TestCase):
             self.assertTrue((Path(tmp) / f"{NUM_TEMPORAL_EDGES_COL}_by_threshold.png").exists())
             self.assertTrue((Path(tmp) / f"{NUM_STATIC_EDGES_COL}_by_threshold.png").exists())
             self.assertTrue((Path(tmp) / f"{EDGE_RETENTION_FRACTION_COL}_by_threshold.png").exists())
+
+    def test_compute_threshold_diagnostics_empty_edges_raises(self) -> None:
+        edges = pd.DataFrame(columns=[SOURCE_COL, DEST_COL, TIME_WINDOW_COL])
+
+        with self.assertRaisesRegex(ValueError, "empty edge data"):
+            pp.compute_threshold_diagnostics(edges, thresholds=[1])
+
+    def test_run_preprocessing_pipeline_empty_raw_input_raises_without_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            raw_path = tmp_path / "empty.txt.gz"
+            with gzip.open(raw_path, "wt"):
+                pass
+
+            with self.assertRaisesRegex(ValueError, "raw edge data is empty"):
+                pp.run_preprocessing_pipeline(
+                    output_dir=tmp_path / "out",
+                    raw_file_path=raw_path,
+                    window=DAY_WINDOW,
+                    min_total_activity=1,
+                    min_active_windows=1,
+                )
+
+            self.assertFalse((tmp_path / "out").exists())
+
+    def test_run_preprocessing_pipeline_no_active_users_raises_without_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            raw_path = tmp_path / "edges.txt.gz"
+            with gzip.open(raw_path, "wt") as raw_file:
+                raw_file.writelines(["1 2 0\n", "2 3 86400\n"])
+
+            with self.assertRaisesRegex(ValueError, "no active users remain"):
+                pp.run_preprocessing_pipeline(
+                    output_dir=tmp_path / "out",
+                    raw_file_path=raw_path,
+                    window=DAY_WINDOW,
+                    min_total_activity=3,
+                    min_active_windows=1,
+                )
+
+            self.assertFalse((tmp_path / "out").exists())
 
 
 if __name__ == "__main__":

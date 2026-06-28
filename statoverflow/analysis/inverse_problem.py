@@ -27,6 +27,9 @@ from Constants import (
 random.seed(DEFAULT_SEED)
 np.random.seed(DEFAULT_SEED)
 
+_TOP_PAIR_COLUMNS = ["src", "dst", "score"]
+_METRIC_COLUMNS = ["K", "Precision@K", "Lift@K", "Edge_Density", "Correct_Edges"]
+
 
 def load_activity_matrix(activity_matrix_file: Path) -> pd.DataFrame:
     """Load a wide activity matrix from a CSV file.
@@ -96,6 +99,9 @@ def compute_lagged_covariance_matrix(cleaned_matrix: pd.DataFrame) -> np.ndarray
     :param cleaned_matrix: DataFrame with users as index and time windows as columns.
     :return: Matrix S where S[i, j] = Cov(Y_i(t+1), Y_j(t)).
     """
+    if cleaned_matrix.shape[1] < 3:
+        raise ValueError("lagged covariance matrix requires at least three time windows")
+
     Y = cleaned_matrix.to_numpy(dtype=np.float32)
 
     Y_next = Y[:, 1:]
@@ -131,6 +137,8 @@ def get_top_scoring_undirected_pairs(score_matrix: np.ndarray, users: list[Any],
     n_users = len(users)
     max_possible_pairs = n_users * (n_users - 1) // 2
     top_k = min(top_k, max_possible_pairs)
+    if top_k <= 0:
+        return pd.DataFrame(columns=_TOP_PAIR_COLUMNS)
 
     # Convert directed scores into an undirected score matrix.
     undirected_scores = np.maximum(score_matrix, score_matrix.T)
@@ -207,6 +215,9 @@ def merge_top_k_candidates(
         dst = np.concatenate([global_dst, local_dst])
         scores = np.concatenate([global_scores, local_scores])
 
+    if top_k <= 0:
+        return src[:0], dst[:0], scores[:0]
+
     if len(scores) <= top_k:
         return src, dst, scores
 
@@ -242,6 +253,8 @@ def get_top_scoring_undirected_pairs_blockwise(
     n_users = len(users)
     max_possible_pairs = n_users * (n_users - 1) // 2
     top_k = min(top_k, max_possible_pairs)
+    if top_k <= 0:
+        return pd.DataFrame(columns=_TOP_PAIR_COLUMNS)
 
     global_src = np.array([], dtype=np.int32)
     global_dst = np.array([], dtype=np.int32)
@@ -323,6 +336,15 @@ def compute_top_k_metrics(scores_df: pd.DataFrame, edge_df: pd.DataFrame, n_user
     :param top_ks: List of K values.
     :return: DataFrame with Precision@K and Lift@K.
     """
+    if n_users < 2:
+        raise ValueError("top-k metrics require at least two users")
+    if not top_ks:
+        return pd.DataFrame(columns=_METRIC_COLUMNS)
+    if any(k <= 0 for k in top_ks):
+        raise ValueError("top-k metric requests must be positive")
+    if scores_df.empty:
+        raise ValueError("no scored pairs are available for positive K requests")
+
     true_edges = set(frozenset((u, v)) for u, v in edge_df[["u", "v"]].values)
 
     possible_undirected_pairs = n_users * (n_users - 1) / 2
@@ -364,8 +386,10 @@ def run_inverse_problem(activity_matrix: pd.DataFrame, static_edges: pd.DataFram
     Side effects: writes ranked scores, metrics, and Precision/Lift plots beneath
     ``ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper()``.
     """
-    out_dir: Path = ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper()
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if activity_matrix.shape[0] < 2:
+        raise ValueError("inverse problem requires at least two users")
+    if activity_matrix.shape[1] < 3:
+        raise ValueError("inverse problem requires at least three time windows")
 
     active_users = set(activity_matrix.index)
 
@@ -395,6 +419,10 @@ def run_inverse_problem(activity_matrix: pd.DataFrame, static_edges: pd.DataFram
         users=users,
         top_k=top_pairs_to_keep,
     )
+
+    out_dir: Path = ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper()
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     scores_path = out_dir / "top_undirected_lagged_covariance_scores.csv"
     scores_df.to_csv(scores_path, index=False)
     print(f"Saved ranked pair scores to {scores_path}")
@@ -470,6 +498,9 @@ def compute_lagged_correlation_matrix(cleaned_matrix: pd.DataFrame) -> np.ndarra
     :param cleaned_matrix: DataFrame with users as index and time windows as columns.
     :return: Matrix S where S[i, j] = Corr(Y_i(t+1), Y_j(t)).
     """
+    if cleaned_matrix.shape[1] < 3:
+        raise ValueError("lagged correlation matrix requires at least three time windows")
+
     Y = cleaned_matrix.to_numpy(dtype=np.float32)
 
     Y_next = Y[:, 1:]
@@ -511,8 +542,10 @@ def run_inverse_problem_lagged_correlation(activity_matrix: pd.DataFrame, static
     Side effects: writes ranked scores, metrics, and Precision/Lift plots beneath
     ``ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "lagged_correlation"``.
     """
-    out_dir: Path = ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "lagged_correlation"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if activity_matrix.shape[0] < 2:
+        raise ValueError("lagged-correlation inverse problem requires at least two users")
+    if activity_matrix.shape[1] < 3:
+        raise ValueError("lagged-correlation inverse problem requires at least three time windows")
 
     active_users = set(activity_matrix.index)
 
@@ -552,6 +585,9 @@ def run_inverse_problem_lagged_correlation(activity_matrix: pd.DataFrame, static
         users=users,
         top_k=top_pairs_to_keep,
     )
+
+    out_dir: Path = ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "lagged_correlation"
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     scores_path = out_dir / "top_undirected_lagged_correlation_scores.csv"
     scores_df.to_csv(scores_path, index=False)
@@ -651,6 +687,8 @@ def get_top_pairs_from_node_scores_blockwise(
     n_users = len(users)
     max_possible_pairs = n_users * (n_users - 1) // 2
     top_k = min(top_k, max_possible_pairs)
+    if top_k <= 0:
+        return pd.DataFrame(columns=_TOP_PAIR_COLUMNS)
 
     global_src = np.array([], dtype=np.int32)
     global_dst = np.array([], dtype=np.int32)
@@ -744,8 +782,10 @@ def run_activity_baseline_inverse_problem(
     Side effects: writes ranked scores, metrics, and Precision/Lift plots beneath
     ``ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "activity_baseline"``.
     """
-    out_dir: Path = ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "activity_baseline"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if activity_matrix.shape[0] < 2:
+        raise ValueError("activity baseline requires at least two users")
+    if activity_matrix.shape[1] < 1:
+        raise ValueError("activity baseline requires at least one activity-matrix column")
 
     active_users = set(activity_matrix.index)
 
@@ -781,6 +821,9 @@ def run_activity_baseline_inverse_problem(
         top_k=top_pairs_to_keep,
         block_size=block_size,
     )
+
+    out_dir: Path = ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "activity_baseline"
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     scores_path = out_dir / "top_activity_baseline_scores.csv"
     scores_df.to_csv(scores_path, index=False)
@@ -863,8 +906,10 @@ def run_degree_baseline_inverse_problem(
     Side effects: writes ranked scores, metrics, and Precision/Lift plots beneath
     ``ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "degree_baseline"``.
     """
-    out_dir: Path = ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "degree_baseline"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if activity_matrix.shape[0] < 2:
+        raise ValueError("degree baseline requires at least two users")
+    if activity_matrix.shape[1] < 1:
+        raise ValueError("degree baseline requires at least one activity-matrix column")
 
     active_users = set(activity_matrix.index)
 
@@ -900,6 +945,9 @@ def run_degree_baseline_inverse_problem(
         top_k=top_pairs_to_keep,
         block_size=block_size,
     )
+
+    out_dir: Path = ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "degree_baseline"
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     scores_path = out_dir / "top_degree_baseline_scores.csv"
     scores_df.to_csv(scores_path, index=False)
@@ -986,8 +1034,12 @@ def run_time_shuffled_covariance_baseline(
     metrics, and Precision/Lift error-bar plots beneath
     ``ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "time_shuffled_covariance_baseline"``.
     """
-    out_dir: Path = ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "time_shuffled_covariance_baseline"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if activity_matrix.shape[0] < 2:
+        raise ValueError("time-shuffled covariance baseline requires at least two users")
+    if activity_matrix.shape[1] < 3:
+        raise ValueError("time-shuffled covariance baseline requires at least three time windows")
+    if n_replicates < 1:
+        raise ValueError("time-shuffled covariance baseline requires at least one replicate")
 
     active_users = set(activity_matrix.index)
 
@@ -1020,6 +1072,9 @@ def run_time_shuffled_covariance_baseline(
     cleaned = clean_activity_signals(activity_matrix)
 
     all_metrics = []
+
+    out_dir: Path = ANALYSIS_INVERSE_PROBLEM_DIR / prefix.upper() / "time_shuffled_covariance_baseline"
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     for replicate in trange(n_replicates, desc="Shuffled replicates"):
 

@@ -91,6 +91,19 @@ class NullModelTests(unittest.TestCase):
         self.assertNotEqual(first[0], first[1])
         self.assertNotIn(first, edge_set)
 
+    def test_sample_non_edge_pair_rejects_one_user_and_saturated_graph(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no directed non-edge"):
+            nm.sample_non_edge_pair([1], set())
+
+        saturated = {(src, dst) for src in [1, 2, 3] for dst in [1, 2, 3] if src != dst}
+        with self.assertRaisesRegex(ValueError, "no directed non-edge"):
+            nm.sample_non_edge_pair([1, 2, 3], saturated)
+
+    def test_sample_non_edge_pair_feasible_request_preserves_seeded_snapshot(self) -> None:
+        random.seed(nm.SEED)
+
+        self.assertEqual((1, 3), nm.sample_non_edge_pair([1, 2, 3, 4], {(1, 2), (2, 3), (3, 4)}))
+
     def test_activity_matched_non_edge_pairs_matching_fallback_and_immutability(self) -> None:
         edge_pairs = [(1, 2), (3, 4), (1, 4), (3, 2)]
         original_edges = list(edge_pairs)
@@ -127,6 +140,54 @@ class NullModelTests(unittest.TestCase):
         sampler.assert_called()
         self.assertEqual(edge_pairs, original_edges)
         pd.testing.assert_series_equal(user_means, original_means)
+
+    def test_activity_matched_empty_input_returns_empty_without_random_draw(self) -> None:
+        random.seed(nm.SEED)
+        state = random.getstate()
+
+        result = nm.activity_matched_non_edge_pairs([], pd.Series({1: 1.0, 2: 2.0}), set(), bins=2)
+
+        self.assertEqual([], result)
+        self.assertEqual(state, random.getstate())
+
+    def test_activity_matched_rejects_request_exceeding_available_non_edges(self) -> None:
+        with self.assertRaisesRegex(ValueError, "insufficient directed non-edges"):
+            nm.activity_matched_non_edge_pairs(
+                [(1, 2), (2, 1), (1, 2)],
+                pd.Series({1: 1.0, 2: 2.0}),
+                set(),
+                bins=2,
+            )
+
+    def test_activity_matched_fallback_excludes_used_pairs_and_terminates(self) -> None:
+        users = pd.Series({1: 1.0, 2: 2.0, 3: 3.0})
+        edge_set = {(1, 2), (2, 1), (1, 3), (3, 1)}
+        random.seed(nm.SEED)
+
+        result = nm.activity_matched_non_edge_pairs(
+            [(1, 2), (1, 2)],
+            users,
+            edge_set,
+            bins=3,
+            max_attempts=0,
+        )
+
+        self.assertEqual(2, len(result))
+        self.assertEqual(2, len(set(result)))
+        self.assertTrue(set(result) <= {(2, 3), (3, 2)})
+
+    def test_activity_matched_valid_output_preserves_seeded_snapshot(self) -> None:
+        random.seed(nm.SEED)
+
+        result = nm.activity_matched_non_edge_pairs(
+            [(1, 2), (3, 4), (1, 4), (3, 2)],
+            pd.Series({1: 10.0, 2: 20.0, 3: 30.0, 4: 40.0, 5: 15.0, 6: 35.0}),
+            {(1, 2), (3, 4), (1, 4), (3, 2)},
+            bins=2,
+            max_attempts=100,
+        )
+
+        self.assertEqual([(5, 2), (6, 3), (5, 3), (4, 1)], result)
 
     def test_shuffle_activity_matrix_preserves_shape_labels_rows_and_seed(self) -> None:
         activity = pd.DataFrame([[1, 2, 3, 4], [10, 20, 30, 40], [5, 6, 7, 8]], index=[101, 102, 103])  # type: ignore
@@ -329,6 +390,65 @@ class NullModelTests(unittest.TestCase):
                 nm.run_time_shuffled_analysis(root / "time", activity_file, edges_file, "src", "dst", "w", replicates=2, subset_fraction=0.5)
             agg = pd.read_csv(root / "time" / "W" / "time_shuffled_aggregated_summary.csv")
             self.assertEqual(float(agg.loc[agg["metric"] == "mean", "p_value_shuffled_greater_equal"].iloc[0]), 2 / 3)
+
+    def test_null_model_pipelines_reject_unusable_inputs_before_outputs(self) -> None:
+        runners = [
+            nm.run_activity_matched_analysis,
+            nm.run_rewired_analysis,
+            nm.run_time_shuffled_analysis,
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            valid_activity = pd.DataFrame([[1, 2], [2, 3]], index=[1, 2], columns=["t0", "t1"])
+            valid_activity_file = root / "valid_activity.csv"
+            valid_activity.to_csv(valid_activity_file)
+            outside_edges_file = root / "outside_edges.csv"
+            pd.DataFrame({"src": [99], "dst": [100]}).to_csv(outside_edges_file, index=False)
+
+            one_user_file = root / "one_user.csv"
+            pd.DataFrame([[1, 2]], index=[1], columns=["t0", "t1"]).to_csv(one_user_file)
+            one_window_file = root / "one_window.csv"
+            pd.DataFrame([[1], [2]], index=[1, 2], columns=["t0"]).to_csv(one_window_file)
+            valid_edges_file = root / "valid_edges.csv"
+            pd.DataFrame({"src": [1], "dst": [2]}).to_csv(valid_edges_file, index=False)
+
+            for runner in runners:
+                with self.assertRaisesRegex(ValueError, "no observed edges remain"):
+                    runner(root / f"{runner.__name__}_no_edges", valid_activity_file, outside_edges_file, "src", "dst", "w")
+                with self.assertRaisesRegex(ValueError, "at least two users"):
+                    runner(root / f"{runner.__name__}_users", one_user_file, valid_edges_file, "src", "dst", "w")
+                with self.assertRaisesRegex(ValueError, "at least two time windows"):
+                    runner(root / f"{runner.__name__}_windows", one_window_file, valid_edges_file, "src", "dst", "w")
+
+            self.assertEqual([], [path for path in root.iterdir() if path.is_dir()])
+
+    def test_null_model_pipelines_reject_invalid_replicates_subset_and_bins(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root, activity_file, edges_file = self._write_synthetic_inputs(Path(tmpdir))
+            runners = [
+                nm.run_activity_matched_analysis,
+                nm.run_rewired_analysis,
+                nm.run_time_shuffled_analysis,
+            ]
+
+            for runner in runners:
+                with self.assertRaisesRegex(ValueError, "replicates"):
+                    runner(root / runner.__name__, activity_file, edges_file, SOURCE_COL, DEST_COL, "w", replicates=0)
+                with self.assertRaisesRegex(ValueError, "subset_fraction"):
+                    runner(root / runner.__name__, activity_file, edges_file, SOURCE_COL, DEST_COL, "w", subset_fraction=0)
+                with self.assertRaisesRegex(ValueError, "subset_fraction"):
+                    runner(root / runner.__name__, activity_file, edges_file, SOURCE_COL, DEST_COL, "w", subset_fraction=1.1)
+
+            with self.assertRaisesRegex(ValueError, "bins"):
+                nm.run_activity_matched_analysis(
+                    root / "activity_bins",
+                    activity_file,
+                    edges_file,
+                    SOURCE_COL,
+                    DEST_COL,
+                    "w",
+                    bins=0,
+                )
 
     def test_main_orchestration_call_order_and_arguments(self) -> None:
         activity_file = Path("activity.csv")
