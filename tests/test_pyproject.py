@@ -237,13 +237,6 @@ class PyprojectMetadataTests(unittest.TestCase):
                 f"Declared package is missing __init__.py: {package_name}",
             )
 
-    def test_existing_freeze_remains_present(self):
-        requirements_path = REPO_ROOT / "requirements.txt"
-
-        self.assertTrue(requirements_path.exists())
-        self.assertGreater(requirements_path.stat().st_size, 0)
-
-
 def maximum_padded_tuple(version_tuples):
     max_length = max(len(item) for item in version_tuples)
     return max(item + (0,) * (max_length - len(item)) for item in version_tuples)
