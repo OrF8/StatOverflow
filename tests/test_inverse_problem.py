@@ -121,7 +121,7 @@ class InverseProblemTestCase(unittest.TestCase):
                 rows.append((users[i], users[j], max(score_matrix[i, j], score_matrix[j, i])))
         rows.sort(key=lambda row: row[2], reverse=True)
         rows = rows[: min(top_k, len(rows))]
-        return pd.DataFrame(rows, columns=["src", "dst", "score"])
+        return pd.DataFrame(rows, columns=["src", "dst", "score"])  # type: ignore
 
     @staticmethod
     def brute_force_node_pairs(node_scores: pd.Series, top_k: int) -> pd.DataFrame:
@@ -133,7 +133,7 @@ class InverseProblemTestCase(unittest.TestCase):
                 rows.append((users[i], users[j], np.float32(scores[i] * scores[j])))
         rows.sort(key=lambda row: row[2], reverse=True)
         rows = rows[: min(top_k, len(rows))]
-        return pd.DataFrame(rows, columns=["src", "dst", "score"])
+        return pd.DataFrame(rows, columns=["src", "dst", "score"])  # type: ignore
 
     @staticmethod
     def assert_pipeline_files(testcase: unittest.TestCase, base: Path, expected_scores: str) -> None:
@@ -198,7 +198,7 @@ class InverseProblemTestCase(unittest.TestCase):
         self.assertEqual(activity.columns.to_list(), cleaned.columns.to_list())
         assert_frame_equal(activity, original)
 
-        zero_global = pd.DataFrame([[1, 2, 3], [3, 2, 1]], index=[10, 11], columns=["a", "b", "c"])
+        zero_global = pd.DataFrame([[1, 2, 3], [3, 2, 1]], index=[10, 11], columns=["a", "b", "c"])  # type: ignore
         zero_cleaned = ip.clean_activity_signals(zero_global)
         expected_centered = zero_global.to_numpy(dtype=np.float32)
         expected_centered = expected_centered - expected_centered.mean(axis=1, keepdims=True)
@@ -222,7 +222,7 @@ class InverseProblemTestCase(unittest.TestCase):
                 [2, 2, 2, 2, 2, 2],
                 [6, 5, 3, 4, 1, 0],
             ],
-            index=[1, 2, 3],
+            index=[1, 2, 3],  # type: ignore
         )
         original = cleaned.copy(deep=True)
         result = ip.compute_lagged_correlation_matrix(cleaned)
@@ -251,8 +251,8 @@ class InverseProblemTestCase(unittest.TestCase):
         assert_frame_equal(result, expected)
         self.assertEqual(["src", "dst", "score"], result.columns.to_list())
         self.assertEqual(6, len(result))
-        self.assertEqual(len(result), len({frozenset((r.src, r.dst)) for r in result.itertuples()}))
-        self.assertFalse(any(r.src == r.dst for r in result.itertuples()))
+        self.assertEqual(len(result), len({frozenset((r.src, r.dst)) for r in result.itertuples()}))  # type: ignore
+        self.assertFalse(any(r.src == r.dst for r in result.itertuples()))  # type: ignore
 
     def test_merge_top_k_candidates(self) -> None:
         local_src = np.array([1, 2], dtype=np.int32)
@@ -321,7 +321,8 @@ class InverseProblemTestCase(unittest.TestCase):
         self.assertEqual(["src", "dst", "score"], custom.columns.to_list())
         assert_frame_equal(custom, expected.head(3))
 
-    def test_top_k_metrics(self) -> None:
+    @staticmethod
+    def test_top_k_metrics() -> None:
         scores = pd.DataFrame(
             {
                 "src": ["a", "b", "c", "a"],
