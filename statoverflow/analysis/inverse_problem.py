@@ -460,6 +460,15 @@ def run_inverse_problem(activity_matrix: pd.DataFrame, static_edges: pd.DataFram
 def _load_inverse_inputs_for_window(
     window: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame, Path, Path]:
+    """Load inverse-problem inputs for a configured time window.
+
+    :param window: Time-window label; exact ``WEEK_WINDOW`` selects weekly
+        inputs and every other value selects daily inputs.
+    :return: The loaded activity matrix, loaded static edge DataFrame, selected
+        activity matrix path, and selected static edge path. The activity loader
+        is called before the static-edge loader, and no validation or printing
+        is performed here.
+    """
     activity_matrix_file, static_edges_file = select_weekly_exact_else_daily(
         window,
         (W_ACTIVITY_MATRIX_FILE, W_STATIC_EDGES_FILE),
