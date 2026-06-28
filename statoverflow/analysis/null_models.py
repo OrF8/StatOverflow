@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 from tqdm.auto import trange
 
-from Constants import (
+from statoverflow.config import (
     ANALYSIS_ACTIVITY_MATCHED_DIR,
     ANALYSIS_REWIRED_DIR,
     ANALYSIS_TIME_SHUFFLED_DIR,

@@ -11,7 +11,7 @@ matplotlib.use("Agg")
 
 import pandas as pd
 
-from Constants import (
+from statoverflow.config import (
     ACTIVE_TIME_WINDOWS_COL,
     ACTIVITY_COL,
     DATA_FILE,
