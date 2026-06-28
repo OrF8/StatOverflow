@@ -1,2 +1,8 @@
+# PyCharm
 .idea
+
+# Python
 .venv
+**/__pycache__/
+**/*.egg-info/
+build/
