@@ -1,7 +1,7 @@
 <p align="center">
   <img src="assets/logo.png"
        alt="StatOverflow logo"
-       width="2172">
+       width="850">
 </p>
 
 # 📊 StatOverflow
@@ -376,7 +376,7 @@ These values reject the simple fixed-rate Poisson explanation for many users and
 <p align="center">
   <img src="results/analysis/fano_factor_analysis/W/fano_factor_distribution_log_log.png"
        alt="Weekly Fano factor distribution on log-log axes"
-       width="2400">
+       width="800">
 </p>
 <p align="center"><em>Weekly Fano factors are broadly distributed and mostly above the Poisson-like value of 1.</em></p>
 
@@ -389,7 +389,7 @@ The daily summaries show the same qualitative pattern, with edge mean covariance
 <p align="center">
   <img src="results/analysis/lagged_covariance_analysis/W/lagged_covariance_histogram_log.png"
        alt="Weekly lagged covariance histogram comparing edges and non-edges"
-       width="2400">
+       width="800">
 </p>
 <p align="center"><em>Connected pairs are associated with larger lagged covariance than sampled non-edges.</em></p>
 
@@ -408,7 +408,7 @@ The empirical p-values are **0.032258** for the reported one-sided comparisons w
 <p align="center">
   <img src="results/analysis/lagged_covariance_null_models_analysis/time_shuffled_activity/W/time_shuffled_covariance_histogram_log.png"
        alt="Weekly time-shuffled covariance null model histogram"
-       width="2400">
+       width="800">
 </p>
 <p align="center"><em>Time shuffling preserves each user's marginal activity distribution but weakens edge-associated lagged covariance.</em></p>
 
