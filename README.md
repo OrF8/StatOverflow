@@ -20,7 +20,7 @@ This project was developed by [Or Forshmit](https://github.com/OrF8) and [Noam K
 
 Presentation slides are available in [`Statoverflow Presentation.pptx`](Statoverflow%20Presentation.pptx).
 
-> 🎓 Final Grade: **TBD**
+> 🎓 Final Grade: **92**
 
 <p align="center">
   <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
