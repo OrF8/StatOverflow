@@ -358,7 +358,7 @@ Run notebooks from the repository root in this order:
 | `null_model_comparisons.ipynb`     | Compare observed edges with structured null models      | Activity matrices and static edges      | `results/analysis/lagged_covariance_null_models_analysis/` | Uses stochastic replicates with local RNGs       |
 | `inverse_problem.ipynb`            | Rank candidate network edges from fluctuations          | Weekly activity matrix and static edges | `results/analysis/inverse_problem_analysis/W/`             | Full pair ranking and baselines may be expensive |
 
-Preprocessing is upstream of every later notebook. Cached outputs are tracked, but the daily matrices are large, and covariance, null-model, and inverse analyses should be treated as substantial computations. Reusable logic lives in the `statoverflow` package modules, not inside the notebooks.
+Preprocessing is upstream of every later notebook and must be genrated. Cached outputs are tracked, but the daily matrices are large, and covariance, null-model, and inverse analyses should be treated as substantial computations. Reusable logic lives in the `statoverflow` package modules, not inside the notebooks.
 
 ---
 

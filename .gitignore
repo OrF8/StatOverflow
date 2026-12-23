@@ -6,3 +6,6 @@
 **/__pycache__/
 **/*.egg-info/
 build/
+
+# StatOverflow generated files
+/results/preprocessing/

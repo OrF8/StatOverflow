@@ -1,2 +1,2 @@
 data/** filter=lfs diff=lfs merge=lfs -text
-results/** filter=lfs diff=lfs merge=lfs -text
+results/analysis/** filter=lfs diff=lfs merge=lfs -text
